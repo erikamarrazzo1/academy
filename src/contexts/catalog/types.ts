@@ -1,4 +1,4 @@
-import type { Brand } from '../../shared/types.ts';
+import type { Brand, Result, UserId } from '../../shared/types.ts';
 
 export type CourseId = Brand<string, 'CourseId'>;
 export type ModuleId = Brand<string, 'ModuleId'>;
@@ -31,11 +31,13 @@ export type CourseContent = Brand<Required<CourseContentInput>, 'CourseContent'>
 
 export interface CourseVersion {
   readonly number: number;
+  readonly publishedAt: Date | null;
   readonly content: CourseContent;
 }
 
 export interface CourseState {
   readonly id: CourseId;
+  readonly authorId: UserId;
   readonly published: CourseVersion | null;
   readonly draft: CourseVersion | null;
 }
@@ -70,6 +72,61 @@ export type MissingPart =
   | { readonly part: 'lessons'; readonly moduleId: ModuleId }
   | { readonly part: 'exam' };
 
+export type NotCourseAuthor = { readonly type: 'NotCourseAuthor' };
+
 export type PublishError =
+  | NotCourseAuthor
   | { readonly type: 'NoDraftToPublish' }
   | { readonly type: 'IncompleteCourse'; readonly missing: readonly MissingPart[] };
+
+export type CourseNotFound = { readonly type: 'CourseNotFound' };
+
+export type UnknownPrerequisites = {
+  readonly type: 'UnknownPrerequisites';
+  readonly ids: readonly CourseId[];
+};
+
+export type CreateCourseError =
+  InvalidContent | InvalidExamDefinition | UnknownPrerequisites | PrerequisiteCycle;
+
+export type EditCourseError = CreateCourseError | CourseNotFound | NotCourseAuthor;
+
+export type PublishCourseError = PublishError | CourseNotFound;
+
+/** Modules and lessons without an id are new; the others keep the identity they already have. */
+export interface CourseInput {
+  readonly title: string;
+  readonly modules?: readonly {
+    readonly id?: ModuleId | undefined;
+    readonly title: string;
+    readonly lessons?:
+      | readonly { readonly id?: LessonId | undefined; readonly title: string }[]
+      | undefined;
+  }[];
+  readonly prerequisites?: readonly CourseId[];
+  readonly exam?: { readonly passingScore: number; readonly maxAttempts: number } | null;
+}
+
+export interface CatalogTransaction {
+  /** Prerequisites of every course. No other transaction can change them until this one ends. */
+  lockPrerequisites(): Promise<ReadonlyMap<CourseId, readonly CourseId[]>>;
+  findCourseForUpdate(id: CourseId): Promise<CourseState | null>;
+  save(course: CourseState, events: readonly CoursePublished[]): Promise<void>;
+}
+
+export interface CatalogRepo {
+  transaction<T>(work: (tx: CatalogTransaction) => Promise<T>): Promise<T>;
+}
+
+export interface CatalogService {
+  createCourse(
+    authorId: UserId,
+    input: CourseInput,
+  ): Promise<Result<CourseState, CreateCourseError>>;
+  editCourse(
+    editorId: UserId,
+    id: CourseId,
+    input: CourseInput,
+  ): Promise<Result<CourseState, EditCourseError>>;
+  publishCourse(editorId: UserId, id: CourseId): Promise<Result<CourseState, PublishCourseError>>;
+}

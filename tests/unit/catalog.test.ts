@@ -12,7 +12,7 @@ import type {
   LessonId,
   ModuleId,
 } from '../../src/contexts/catalog/types.ts';
-import type { Result } from '../../src/shared/types.ts';
+import type { Result, UserId } from '../../src/shared/types.ts';
 
 function unwrap<T>(result: Result<T, unknown>): T {
   if (!result.ok) {
@@ -114,12 +114,15 @@ describe('ExamDefinition', () => {
 const now = new Date('2026-01-01T10:00:00Z');
 const id = 'ddd' as CourseId;
 const other = 'typescript' as CourseId;
+const author = 'ada' as UserId;
+const stranger = 'eve' as UserId;
 
-const draftCourse = (content = contentWith()) => unwrap(Course.create(id, content, emptyGraph));
+const draftCourse = (content = contentWith()) =>
+  unwrap(Course.create(id, author, content, emptyGraph));
 
 const publishedCourse = (content = contentWith()) => {
   const course = draftCourse(content);
-  unwrap(course.publish(now));
+  unwrap(course.publish(author, now));
   course.pullEvents();
   return course;
 };
@@ -134,13 +137,13 @@ describe('Course', () => {
 
   it('replaces the draft in place while it is unpublished', () => {
     const course = draftCourse();
-    unwrap(course.edit(contentWith({ title: 'Better title' }), emptyGraph));
+    unwrap(course.edit(author, contentWith({ title: 'Better title' }), emptyGraph));
     expect(course.draft).toMatchObject({ number: 1, content: { title: 'Better title' } });
   });
 
   it('announces its publication once', () => {
     const course = draftCourse(contentWith({ prerequisites: [other] }));
-    unwrap(course.publish(now));
+    unwrap(course.publish(author, now));
 
     expect(course.published?.number).toBe(1);
     expect(course.draft).toBeNull();
@@ -159,8 +162,20 @@ describe('Course', () => {
     expect(course.pullEvents()).toEqual([]);
   });
 
+  it('can be edited and published only by its author', () => {
+    const course = draftCourse();
+    const draft = course.draft;
+    const notAuthor = { ok: false, error: { type: 'NotCourseAuthor' } };
+
+    expect(course.edit(stranger, contentWith({ title: 'Hijacked' }), emptyGraph)).toEqual(
+      notAuthor,
+    );
+    expect(course.publish(stranger, now)).toEqual(notAuthor);
+    expect(course.state).toEqual({ id, authorId: author, published: null, draft });
+  });
+
   it('cannot be published without changes', () => {
-    expect(publishedCourse().publish(now)).toEqual({
+    expect(publishedCourse().publish(author, now)).toEqual({
       ok: false,
       error: { type: 'NoDraftToPublish' },
     });
@@ -168,7 +183,7 @@ describe('Course', () => {
 
   it('reports everything that is missing when it is incomplete', () => {
     const empty = draftCourse(contentWith({ modules: [], exam: null }));
-    expect(empty.publish(now)).toEqual({
+    expect(empty.publish(author, now)).toEqual({
       ok: false,
       error: { type: 'IncompleteCourse', missing: [{ part: 'modules' }, { part: 'exam' }] },
     });
@@ -179,7 +194,7 @@ describe('Course', () => {
     const withoutLessons = draftCourse(
       contentWith({ modules: [{ id: moduleId, title: 'Empty', lessons: [] }] }),
     );
-    expect(withoutLessons.publish(now)).toEqual({
+    expect(withoutLessons.publish(author, now)).toEqual({
       ok: false,
       error: { type: 'IncompleteCourse', missing: [{ part: 'lessons', moduleId }] },
     });
@@ -189,12 +204,12 @@ describe('Course', () => {
     const course = publishedCourse();
     const versionOne = course.published;
 
-    unwrap(course.edit(contentWith({ title: 'Second edition' }), emptyGraph));
+    unwrap(course.edit(author, contentWith({ title: 'Second edition' }), emptyGraph));
     expect(course.published).toBe(versionOne);
     expect(versionOne?.content.title).toBe('Domain-Driven Design');
     expect(course.draft?.number).toBe(2);
 
-    unwrap(course.publish(now));
+    unwrap(course.publish(author, now));
     expect(course.published).toMatchObject({ number: 2, content: { title: 'Second edition' } });
   });
 
@@ -203,7 +218,7 @@ describe('Course', () => {
     const draft = course.draft;
     const graph = new PrerequisiteGraph(new Map([[other, [id]]]));
 
-    expect(course.edit(contentWith({ prerequisites: [other] }), graph)).toEqual({
+    expect(course.edit(author, contentWith({ prerequisites: [other] }), graph)).toEqual({
       ok: false,
       error: { type: 'PrerequisiteCycle', path: [id, other, id] },
     });
@@ -211,7 +226,7 @@ describe('Course', () => {
   });
 
   it('cannot require itself, not even at creation', () => {
-    expect(Course.create(id, contentWith({ prerequisites: [id] }), emptyGraph)).toEqual({
+    expect(Course.create(id, author, contentWith({ prerequisites: [id] }), emptyGraph)).toEqual({
       ok: false,
       error: { type: 'PrerequisiteCycle', path: [id, id] },
     });
@@ -219,10 +234,10 @@ describe('Course', () => {
 
   it('is still bound by published prerequisites that the draft drops', () => {
     const course = publishedCourse(contentWith({ prerequisites: [other] }));
-    unwrap(course.edit(contentWith(), emptyGraph));
+    unwrap(course.edit(author, contentWith(), emptyGraph));
     expect(course.prerequisites).toEqual([other]);
 
-    unwrap(course.publish(now));
+    unwrap(course.publish(author, now));
     expect(course.prerequisites).toEqual([]);
   });
 });

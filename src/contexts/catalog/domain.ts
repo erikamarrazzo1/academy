@@ -1,4 +1,4 @@
-import { err, ok, type Result } from '../../shared/types.ts';
+import { err, ok, type Result, type UserId } from '../../shared/types.ts';
 import type {
   CourseContent,
   CourseContentInput,
@@ -10,6 +10,7 @@ import type {
   InvalidContent,
   InvalidExamDefinition,
   MissingPart,
+  NotCourseAuthor,
   PrerequisiteCycle,
   PublishError,
 } from './types.ts';
@@ -129,23 +130,26 @@ export class PrerequisiteGraph {
 
 export class Course {
   readonly id: CourseId;
+  readonly authorId: UserId;
   #published: CourseVersion | null;
   #draft: CourseVersion | null;
   #events: CoursePublished[] = [];
 
   private constructor(state: CourseState) {
     this.id = state.id;
+    this.authorId = state.authorId;
     this.#published = state.published;
     this.#draft = state.draft;
   }
 
   static create(
     id: CourseId,
+    authorId: UserId,
     content: CourseContent,
     graph: PrerequisiteGraph,
   ): Result<Course, PrerequisiteCycle> {
-    const course = new Course({ id, published: null, draft: null });
-    const edited = course.edit(content, graph);
+    const course = new Course({ id, authorId, published: null, draft: null });
+    const edited = course.#replaceDraft(content, graph);
     return edited.ok ? ok(course) : edited;
   }
 
@@ -175,17 +179,40 @@ export class Course {
     ];
   }
 
-  edit(content: CourseContent, graph: PrerequisiteGraph): Result<void, PrerequisiteCycle> {
+  get state(): CourseState {
+    return {
+      id: this.id,
+      authorId: this.authorId,
+      published: this.#published,
+      draft: this.#draft,
+    };
+  }
+
+  edit(
+    editorId: UserId,
+    content: CourseContent,
+    graph: PrerequisiteGraph,
+  ): Result<void, NotCourseAuthor | PrerequisiteCycle> {
+    if (editorId !== this.authorId) {
+      return err({ type: 'NotCourseAuthor' });
+    }
+    return this.#replaceDraft(content, graph);
+  }
+
+  #replaceDraft(content: CourseContent, graph: PrerequisiteGraph): Result<void, PrerequisiteCycle> {
     const cycle = graph.findCycle(this.id, content.prerequisites);
     if (cycle) {
       return err({ type: 'PrerequisiteCycle', path: cycle });
     }
     const number = this.#draft?.number ?? (this.#published?.number ?? 0) + 1;
-    this.#draft = { number, content };
+    this.#draft = { number, content, publishedAt: null };
     return ok(undefined);
   }
 
-  publish(now: Date): Result<void, PublishError> {
+  publish(editorId: UserId, now: Date): Result<void, PublishError> {
+    if (editorId !== this.authorId) {
+      return err({ type: 'NotCourseAuthor' });
+    }
     if (!this.#draft) {
       return err({ type: 'NoDraftToPublish' });
     }
@@ -196,7 +223,7 @@ export class Course {
       return err({ type: 'IncompleteCourse', missing });
     }
 
-    this.#published = this.#draft;
+    this.#published = { number, content, publishedAt: now };
     this.#draft = null;
     this.#events.push({
       type: 'CoursePublished',

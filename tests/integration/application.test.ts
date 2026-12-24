@@ -20,7 +20,10 @@ describe('application', () => {
 
   it('creates the catalog schema, and migrating again changes nothing', async () => {
     const databaseUrl = postgres.getConnectionUri();
-    expect(await migrate(databaseUrl)).toEqual(['0001_catalog_event_tables.sql']);
+    expect(await migrate(databaseUrl)).toEqual([
+      '0001_catalog_event_tables.sql',
+      '0002_catalog_courses.sql',
+    ]);
     expect(await migrate(databaseUrl)).toEqual([]);
 
     const client = new Client({ connectionString: databaseUrl });
