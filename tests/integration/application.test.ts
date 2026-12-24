@@ -1,0 +1,56 @@
+import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
+import { Client } from 'pg';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { migrate } from '../../database/migrate.ts';
+import { type Application, createApplication } from '../../src/app/app.ts';
+
+describe('application', () => {
+  let postgres: StartedPostgreSqlContainer;
+  let app: Application;
+
+  beforeAll(async () => {
+    postgres = await new PostgreSqlContainer('postgres:17-alpine').start();
+    app = createApplication({ databaseUrl: postgres.getConnectionUri() });
+  });
+
+  afterAll(async () => {
+    await app?.close();
+    await postgres?.stop();
+  });
+
+  it('creates the catalog schema, and migrating again changes nothing', async () => {
+    const databaseUrl = postgres.getConnectionUri();
+    expect(await migrate(databaseUrl)).toEqual(['0001_catalog_event_tables.sql']);
+    expect(await migrate(databaseUrl)).toEqual([]);
+
+    const client = new Client({ connectionString: databaseUrl });
+    await client.connect();
+    try {
+      const { rows } = await client.query<{ name: string }>(
+        `select table_schema || '.' || table_name as name
+         from information_schema.tables
+         where table_name in ('outbox', 'processed_events')
+         order by name`,
+      );
+      expect(rows.map((row) => row.name)).toEqual(['catalog.outbox', 'catalog.processed_events']);
+    } finally {
+      await client.end();
+    }
+  });
+
+  it('is healthy when the database answers', async () => {
+    const response = await app.http.inject('/health');
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ status: 'ok' });
+  });
+
+  it('is unavailable when the database does not answer', async () => {
+    const offline = createApplication({ databaseUrl: 'postgres://nobody@127.0.0.1:1/none' });
+    try {
+      const response = await offline.http.inject('/health');
+      expect(response.statusCode).toBe(503);
+    } finally {
+      await offline.close();
+    }
+  });
+});
