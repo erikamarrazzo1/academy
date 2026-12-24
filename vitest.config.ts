@@ -7,6 +7,8 @@ export default defineConfig({
       {
         test: {
           name: 'integration',
+          // Vite would load a second copy of graphql, and Yoga would not recognise our errors.
+          experimental: { viteModuleRunner: false },
           include: ['tests/integration/**/*.test.ts'],
           testTimeout: 30_000,
           hookTimeout: 120_000,

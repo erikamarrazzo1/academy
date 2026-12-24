@@ -188,6 +188,14 @@ export class Course {
     };
   }
 
+  /** What `viewerId` may see: drafts are private to the author. */
+  visibleTo(viewerId: UserId | null): CourseState | null {
+    if (viewerId === this.authorId) {
+      return this.state;
+    }
+    return this.#published ? { ...this.state, draft: null } : null;
+  }
+
   edit(
     editorId: UserId,
     content: CourseContent,

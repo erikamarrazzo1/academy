@@ -7,6 +7,7 @@ import type {
   CatalogTransaction,
   CourseContent,
   CourseId,
+  CourseState,
   CourseVersion,
 } from './types.ts';
 
@@ -27,6 +28,11 @@ export function createCatalogRepo(pool: DatabasePool): CatalogRepo {
     'catalog',
   );
   return {
+    findCourse: (id) =>
+      db
+        .transaction()
+        .setIsolationLevel('repeatable read')
+        .execute((trx) => findCourse(trx, id, { lock: false })),
     transaction: (work) => db.transaction().execute((trx) => work(createTransaction(trx))),
   };
 }
@@ -69,51 +75,7 @@ function createTransaction(trx: Transaction<CatalogDatabase>): CatalogTransactio
       return prerequisites;
     },
 
-    async findCourseForUpdate(id) {
-      const course = await trx
-        .selectFrom('courses')
-        .selectAll()
-        .where('id', '=', id)
-        .forUpdate()
-        .executeTakeFirst();
-      if (!course) {
-        return null;
-      }
-
-      const versions = await trx
-        .selectFrom('course_versions')
-        .selectAll()
-        .where('course_id', '=', id)
-        .orderBy('number', 'desc')
-        .limit(2)
-        .execute();
-      const prerequisites = await trx
-        .selectFrom('course_prerequisites')
-        .selectAll()
-        .where('course_id', '=', id)
-        .execute();
-
-      const toVersion = (row: (typeof versions)[number] | undefined): CourseVersion | null =>
-        row
-          ? {
-              number: row.number,
-              publishedAt: row.published_at,
-              content: {
-                ...row.content,
-                prerequisites: prerequisites
-                  .filter(({ version }) => version === row.number)
-                  .map(({ prerequisite_id }) => prerequisite_id),
-              } as CourseContent,
-            }
-          : null;
-
-      return {
-        id: course.id,
-        authorId: course.author_id,
-        published: toVersion(versions.find((row) => row.published_at !== null)),
-        draft: toVersion(versions.find((row) => row.published_at === null)),
-      };
-    },
+    findCourseForUpdate: (id) => findCourse(trx, id, { lock: true }),
 
     async save(course, events) {
       await trx
@@ -135,6 +97,56 @@ function createTransaction(trx: Transaction<CatalogDatabase>): CatalogTransactio
           .execute();
       }
     },
+  };
+}
+
+async function findCourse(
+  trx: Transaction<CatalogDatabase>,
+  id: CourseId,
+  { lock }: { readonly lock: boolean },
+): Promise<CourseState | null> {
+  const course = await trx
+    .selectFrom('courses')
+    .selectAll()
+    .where('id', '=', id)
+    .$if(lock, (query) => query.forUpdate())
+    .executeTakeFirst();
+  if (!course) {
+    return null;
+  }
+
+  const versions = await trx
+    .selectFrom('course_versions')
+    .selectAll()
+    .where('course_id', '=', id)
+    .orderBy('number', 'desc')
+    .limit(2)
+    .execute();
+  const prerequisites = await trx
+    .selectFrom('course_prerequisites')
+    .selectAll()
+    .where('course_id', '=', id)
+    .execute();
+
+  const toVersion = (row: (typeof versions)[number] | undefined): CourseVersion | null =>
+    row
+      ? {
+          number: row.number,
+          publishedAt: row.published_at,
+          content: {
+            ...row.content,
+            prerequisites: prerequisites
+              .filter(({ version }) => version === row.number)
+              .map(({ prerequisite_id }) => prerequisite_id),
+          } as CourseContent,
+        }
+      : null;
+
+  return {
+    id: course.id,
+    authorId: course.author_id,
+    published: toVersion(versions.find((row) => row.published_at !== null)),
+    draft: toVersion(versions.find((row) => row.published_at === null)),
   };
 }
 

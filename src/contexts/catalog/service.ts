@@ -48,6 +48,12 @@ export function createCatalogService({
   }
 
   return {
+    async getCourse(viewerId, id) {
+      const state = await repo.findCourse(id);
+      const visible = state && Course.restore(state).visibleTo(viewerId);
+      return visible ? ok(visible) : err({ type: 'CourseNotFound' });
+    },
+
     async createCourse(authorId, input) {
       const content = toContent(input);
       if (!content.ok) {

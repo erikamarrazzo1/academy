@@ -93,6 +93,8 @@ export type EditCourseError = CreateCourseError | CourseNotFound | NotCourseAuth
 
 export type PublishCourseError = PublishError | CourseNotFound;
 
+export type CatalogError = EditCourseError | PublishCourseError;
+
 /** Modules and lessons without an id are new; the others keep the identity they already have. */
 export interface CourseInput {
   readonly title: string;
@@ -115,10 +117,12 @@ export interface CatalogTransaction {
 }
 
 export interface CatalogRepo {
+  findCourse(id: CourseId): Promise<CourseState | null>;
   transaction<T>(work: (tx: CatalogTransaction) => Promise<T>): Promise<T>;
 }
 
 export interface CatalogService {
+  getCourse(viewerId: UserId | null, id: CourseId): Promise<Result<CourseState, CourseNotFound>>;
   createCourse(
     authorId: UserId,
     input: CourseInput,

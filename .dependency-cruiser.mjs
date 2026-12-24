@@ -58,8 +58,8 @@ export default {
       severity: 'error',
       from: {
         pathNot: [
-          '^src/shared/(config|database|server)\\.ts$',
-          '^src/contexts/[^/]+/(repo|routes|graphql)\\.ts$',
+          '^src/shared/(config|database|graphql|schemas|server)\\.ts$',
+          '^src/contexts/[^/]+/(graphql|repo|routes|schemas)\\.ts$',
         ],
       },
       to: { path: 'node_modules/' },

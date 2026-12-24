@@ -1,0 +1,197 @@
+import { randomUUID } from 'node:crypto';
+import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { migrate } from '../../database/migrate.ts';
+import { type Application, createApplication } from '../../src/app/app.ts';
+
+const author = randomUUID();
+const stranger = randomUUID();
+
+const courseInput = (overrides: object = {}) => ({
+  title: 'Domain-Driven Design',
+  modules: [{ title: 'Strategic design', lessons: [{ title: 'Bounded contexts' }] }],
+  exam: { passingScore: 70, maxAttempts: 3 },
+  ...overrides,
+});
+
+describe('API', () => {
+  let postgres: StartedPostgreSqlContainer;
+  let app: Application;
+
+  beforeAll(async () => {
+    postgres = await new PostgreSqlContainer('postgres:17-alpine').start();
+    await migrate(postgres.getConnectionUri());
+    app = createApplication({ databaseUrl: postgres.getConnectionUri() });
+  });
+
+  afterAll(async () => {
+    await app?.close();
+    await postgres?.stop();
+  });
+
+  const headersOf = (userId: string | null) => (userId ? { 'x-user-id': userId } : {});
+
+  async function rest(
+    method: 'GET' | 'POST' | 'PUT',
+    url: string,
+    { userId = author, body }: { userId?: string | null; body?: object } = {},
+  ) {
+    const response = await app.http.inject({
+      method,
+      url,
+      headers: headersOf(userId),
+      ...(body ? { payload: body } : {}),
+    });
+    return { status: response.statusCode, body: response.json() };
+  }
+
+  async function graphql(query: string, variables: object = {}, userId: string | null = author) {
+    const response = await app.http.inject({
+      method: 'POST',
+      url: '/graphql',
+      headers: headersOf(userId),
+      payload: { query, variables },
+    });
+    return response.json();
+  }
+
+  describe('UC1 over REST', () => {
+    const create = async (overrides?: object) =>
+      (await rest('POST', '/courses', { body: courseInput(overrides) })).body;
+
+    it('creates, publishes and revises a course', async () => {
+      const created = await rest('POST', '/courses', { body: courseInput() });
+      expect(created).toMatchObject({
+        status: 201,
+        body: { authorId: author, published: null, draft: { number: 1, publishedAt: null } },
+      });
+      const url = `/courses/${created.body.id}`;
+
+      expect(await rest('POST', `${url}/publish`)).toMatchObject({
+        status: 200,
+        body: { published: { number: 1, title: 'Domain-Driven Design' }, draft: null },
+      });
+
+      const body = courseInput({ title: 'Second edition' });
+      expect(await rest('PUT', url, { body })).toMatchObject({
+        status: 200,
+        body: { published: { title: 'Domain-Driven Design' }, draft: { number: 2 } },
+      });
+      expect((await rest('GET', url)).body.draft.title).toBe('Second edition');
+      expect((await rest('GET', url, { userId: null })).body).toMatchObject({
+        published: { number: 1 },
+        draft: null,
+      });
+    });
+
+    it('rejects a prerequisite cycle and an incomplete course', async () => {
+      const a = await create();
+      const b = await create({ prerequisites: [a.id], exam: null });
+
+      const body = courseInput({ prerequisites: [b.id] });
+      expect(await rest('PUT', `/courses/${a.id}`, { body })).toEqual({
+        status: 409,
+        body: { error: { type: 'PrerequisiteCycle', path: [a.id, b.id, a.id] } },
+      });
+      expect(await rest('POST', `/courses/${b.id}/publish`)).toEqual({
+        status: 422,
+        body: { error: { type: 'IncompleteCourse', missing: [{ part: 'exam' }] } },
+      });
+    });
+
+    it('protects drafts and requires a user to write', async () => {
+      const { id } = await create();
+      const body = courseInput();
+
+      expect((await rest('GET', `/courses/${id}`, { userId: stranger })).status).toBe(404);
+      expect((await rest('PUT', `/courses/${id}`, { userId: stranger, body })).status).toBe(403);
+      expect((await rest('POST', '/courses', { userId: null, body })).status).toBe(401);
+      expect((await rest('POST', '/courses', { userId: 'ada', body })).status).toBe(401);
+    });
+
+    it('recognises ids whatever their case', async () => {
+      const { id } = await create();
+      const publish = await rest('POST', `/courses/${id.toUpperCase()}/publish`, {
+        userId: author.toUpperCase(),
+      });
+      expect(publish.status).toBe(200);
+    });
+
+    it('explains malformed requests', async () => {
+      expect(await rest('POST', '/courses', { body: { title: 42 } })).toMatchObject({
+        status: 400,
+        body: { error: { type: 'InvalidRequest', issues: [{ path: ['title'] }] } },
+      });
+      expect((await rest('GET', '/courses/not-a-uuid')).status).toBe(400);
+    });
+  });
+
+  describe('UC1 over GraphQL', () => {
+    const createCourse = `mutation ($input: CourseInput!) {
+      createCourse(input: $input) { id draft { modules { id lessons { id } } } }
+    }`;
+    const editCourse = `mutation ($id: ID!, $input: CourseInput!) {
+      editCourse(id: $id, input: $input) {
+        published { number title }
+        draft { number title modules { id } }
+      }
+    }`;
+    const publishCourse = `mutation ($id: ID!) {
+      publishCourse(id: $id) { published { number publishedAt } draft { number } }
+    }`;
+    const course = `query ($id: ID!) { course(id: $id) { published { title } draft { title } } }`;
+
+    const create = async (overrides?: object) =>
+      (await graphql(createCourse, { input: courseInput(overrides) })).data.createCourse;
+
+    it('creates, publishes and revises a course', async () => {
+      const { id, draft } = await create();
+      expect(await graphql(course, { id }, stranger)).toEqual({ data: { course: null } });
+
+      expect(await graphql(publishCourse, { id })).toEqual({
+        data: {
+          publishCourse: { published: { number: 1, publishedAt: expect.any(String) }, draft: null },
+        },
+      });
+
+      const modules = [{ id: draft.modules[0].id, title: 'Renamed', lessons: null }];
+      const input = courseInput({ title: 'Second edition', modules });
+      expect(await graphql(editCourse, { id, input })).toEqual({
+        data: {
+          editCourse: {
+            published: { number: 1, title: 'Domain-Driven Design' },
+            draft: { number: 2, title: 'Second edition', modules: [{ id: draft.modules[0].id }] },
+          },
+        },
+      });
+      expect(await graphql(course, { id }, null)).toEqual({
+        data: { course: { published: { title: 'Domain-Driven Design' }, draft: null } },
+      });
+    });
+
+    it('reports domain errors with their code and details', async () => {
+      const a = await create();
+      const b = await create({ prerequisites: [a.id], exam: null });
+
+      const input = courseInput({ prerequisites: [b.id] });
+      expect(await graphql(editCourse, { id: a.id, input })).toMatchObject({
+        errors: [{ extensions: { code: 'PrerequisiteCycle', path: [a.id, b.id, a.id] } }],
+      });
+      expect(await graphql(publishCourse, { id: b.id })).toMatchObject({
+        errors: [{ extensions: { code: 'IncompleteCourse', missing: [{ part: 'exam' }] } }],
+      });
+      expect(await graphql(publishCourse, { id: a.id }, stranger)).toMatchObject({
+        errors: [{ extensions: { code: 'NotCourseAuthor' } }],
+      });
+    });
+
+    it('requires a user and well-formed ids', async () => {
+      expect(await graphql(createCourse, { input: courseInput() }, null)).toMatchObject({
+        errors: [{ extensions: { code: 'MissingUser' } }],
+      });
+      expect(await graphql(publishCourse, { id: 'not-a-uuid' })).toMatchObject({
+        errors: [{ extensions: { code: 'InvalidRequest', issues: [{ path: ['id'] }] } }],
+      });
+    });
+  });
+});

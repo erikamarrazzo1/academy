@@ -174,6 +174,18 @@ describe('Course', () => {
     expect(course.state).toEqual({ id, authorId: author, published: null, draft });
   });
 
+  it('shows its draft only to its author', () => {
+    const unpublished = draftCourse();
+    expect(unpublished.visibleTo(author)).toEqual(unpublished.state);
+    expect(unpublished.visibleTo(stranger)).toBeNull();
+    expect(unpublished.visibleTo(null)).toBeNull();
+
+    const course = publishedCourse();
+    unwrap(course.edit(author, contentWith({ title: 'Second edition' }), emptyGraph));
+    expect(course.visibleTo(author)?.draft?.number).toBe(2);
+    expect(course.visibleTo(stranger)).toEqual({ ...course.state, draft: null });
+  });
+
   it('cannot be published without changes', () => {
     expect(publishedCourse().publish(author, now)).toEqual({
       ok: false,
