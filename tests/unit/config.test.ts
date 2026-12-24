@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loadConfig } from '../../src/shared/infrastructure/config.ts';
+import { loadConfig } from '../../src/shared/config.ts';
 
 const databaseUrl = 'postgres://academy:academy@localhost:5433/academy';
 

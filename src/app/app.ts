@@ -1,8 +1,5 @@
-import { createHttpServer, type HttpServer } from '../shared/infrastructure/http/http-server.ts';
-import {
-  createDatabasePool,
-  isDatabaseReachable,
-} from '../shared/infrastructure/persistence/database.ts';
+import { createDatabasePool, isDatabaseReachable } from '../shared/database.ts';
+import { createHttpServer, type HttpServer } from '../shared/server.ts';
 
 export interface ApplicationOptions {
   readonly databaseUrl: string;

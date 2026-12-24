@@ -1,4 +1,4 @@
-import { loadConfig } from '../shared/infrastructure/config.ts';
+import { loadConfig } from '../shared/config.ts';
 import { createApplication } from './app.ts';
 
 const config = loadConfig(process.env);

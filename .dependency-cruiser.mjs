@@ -3,32 +3,24 @@ export default {
   forbidden: [
     {
       name: 'domain-is-pure',
-      comment: 'The domain imports only its own context domain and the shared domain.',
+      comment: 'Domain and types import only each other and the shared types.',
       severity: 'error',
-      from: { path: '^src/contexts/([^/]+)/domain/' },
-      to: { pathNot: ['^src/contexts/$1/domain/', '^src/shared/domain/'] },
+      from: { path: '^src/contexts/([^/]+)/(domain|types)\\.ts$' },
+      to: { pathNot: ['^src/contexts/$1/(domain|types)\\.ts$', '^src/shared/types\\.ts$'] },
     },
     {
-      name: 'shared-domain-is-pure',
-      comment: 'The shared domain imports nothing but itself.',
+      name: 'service-points-inward',
+      comment:
+        'Use cases know the domain, never the repo, the routes, libraries or other contexts.',
       severity: 'error',
-      from: { path: '^src/shared/domain/' },
-      to: { pathNot: '^src/shared/domain/' },
+      from: { path: '^src/contexts/([^/]+)/service\\.ts$' },
+      to: { pathNot: ['^src/contexts/$1/(domain|types)\\.ts$', '^src/shared/types\\.ts$'] },
     },
     {
-      name: 'application-points-inward',
-      comment: 'Use cases and ports know the domain, never adapters, libraries or other contexts.',
+      name: 'shared-types-are-pure',
       severity: 'error',
-      from: { path: '^src/contexts/([^/]+)/application/' },
-      to: {
-        pathNot: ['^src/contexts/$1/(domain|application)/', '^src/shared/(domain|application)/'],
-      },
-    },
-    {
-      name: 'shared-application-points-inward',
-      severity: 'error',
-      from: { path: '^src/shared/application/' },
-      to: { pathNot: '^src/shared/(domain|application)/' },
+      from: { path: '^src/shared/types\\.ts$' },
+      to: { path: '.' },
     },
     {
       name: 'context-public-api-only',
@@ -61,10 +53,15 @@ export default {
       to: { path: '^src/app/' },
     },
     {
-      name: 'libraries-in-infrastructure-only',
-      comment: 'Frameworks, the query builder and any other npm package stay in infrastructure.',
+      name: 'libraries-in-adapters-only',
+      comment: 'Frameworks, the query builder and any other npm package stay in the adapters.',
       severity: 'error',
-      from: { pathNot: '^src/(shared|contexts/[^/]+)/infrastructure/' },
+      from: {
+        pathNot: [
+          '^src/shared/(config|database|server)\\.ts$',
+          '^src/contexts/[^/]+/(repo|routes|graphql)\\.ts$',
+        ],
+      },
       to: { path: 'node_modules/' },
     },
     {

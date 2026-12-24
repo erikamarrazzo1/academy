@@ -1,8 +1,8 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { Kysely, PostgresDialect, sql } from 'kysely';
 import { type Migration, type MigrationProvider, Migrator } from 'kysely/migration';
-import { loadConfig } from '../src/shared/infrastructure/config.ts';
-import { createDatabasePool } from '../src/shared/infrastructure/persistence/database.ts';
+import { loadConfig } from '../src/shared/config.ts';
+import { createDatabasePool } from '../src/shared/database.ts';
 
 const directory = new URL('./migrations/', import.meta.url);
 
