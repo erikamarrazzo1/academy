@@ -1,0 +1,35 @@
+extend type Query {
+  certification(courseId: ID!, courseVersion: Int!): Certification
+  certificate(verificationCode: ID!): Certificate
+}
+
+extend type Mutation {
+  takeExam(courseId: ID!, courseVersion: Int!, score: Int!): Certification!
+}
+
+type Certification {
+  learnerId: ID!
+  courseId: ID!
+  courseVersion: Int!
+  passingScore: Int!
+  maxAttempts: Int!
+  courseCompletedAt: String
+  attempts: [ExamAttempt!]!
+  certificate: Certificate
+}
+
+type ExamAttempt {
+  number: Int!
+  score: Int!
+  passed: Boolean!
+  takenAt: String!
+}
+
+type Certificate {
+  verificationCode: ID!
+  learnerId: ID!
+  courseId: ID!
+  courseVersion: Int!
+  courseTitle: String!
+  issuedAt: String!
+}

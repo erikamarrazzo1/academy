@@ -196,7 +196,6 @@ describe('API', () => {
     });
   });
 
-  /** Publishes a course with one lesson in each of its two modules. */
   async function publishCourse(prerequisites: string[] = []) {
     const body = courseInput({
       modules: [
@@ -354,6 +353,167 @@ describe('API', () => {
         errors: [{ extensions: { code: 'ModuleLocked', blockedBy: basics.modules[0] } }],
       });
       expect(await graphql(enroll, { courseId: basics.id }, null)).toMatchObject({
+        errors: [{ extensions: { code: 'MissingUser' } }],
+      });
+    });
+  });
+
+  async function completeCourse() {
+    const course = await publishCourse();
+    const body = { courseId: course.id };
+    const { id } = (await rest('POST', '/enrollments', { userId: learner, body })).body;
+    for (const lesson of course.lessons) {
+      await rest('POST', `/enrollments/${id}/lessons/${lesson}/complete`, { userId: learner });
+    }
+    await app.events.deliverPending();
+    return course.id;
+  }
+
+  describe('UC3 over REST', () => {
+    const takeExam = (courseId: string, score: unknown, userId: string | null = learner) =>
+      rest('POST', `/certifications/${courseId}/1/attempts`, { userId, body: { score } });
+
+    it('issues a certificate that anyone can verify', async () => {
+      const courseId = await completeCourse();
+
+      expect(await takeExam(courseId, 69)).toMatchObject({
+        status: 201,
+        body: { attempts: [{ number: 1, score: 69, passed: false }], certificate: null },
+      });
+      const passed = await takeExam(courseId, 70);
+      const certificate = {
+        verificationCode: expect.any(String),
+        learnerId: learner,
+        courseId,
+        courseVersion: 1,
+        courseTitle: 'Domain-Driven Design',
+        issuedAt: expect.any(String),
+      };
+      expect(passed).toEqual({
+        status: 201,
+        body: {
+          learnerId: learner,
+          courseId,
+          courseVersion: 1,
+          passingScore: 70,
+          maxAttempts: 3,
+          courseCompletedAt: expect.any(String),
+          attempts: [
+            { number: 1, score: 69, passed: false, takenAt: expect.any(String) },
+            { number: 2, score: 70, passed: true, takenAt: expect.any(String) },
+          ],
+          certificate,
+        },
+      });
+      expect(await rest('GET', `/certifications/${courseId}/1`, { userId: learner })).toEqual({
+        status: 200,
+        body: passed.body,
+      });
+
+      const { verificationCode } = passed.body.certificate;
+      expect(await rest('GET', `/certificates/${verificationCode}`, { userId: null })).toEqual({
+        status: 200,
+        body: passed.body.certificate,
+      });
+      expect((await takeExam(courseId, 100)).body.error.type).toBe('ExamAlreadyPassed');
+    });
+
+    it('rejects the exam before completion and beyond the allowed attempts', async () => {
+      const notCompleted = await publishCourse();
+      expect(await takeExam(notCompleted.id, 100)).toEqual({
+        status: 409,
+        body: { error: { type: 'CourseNotCompleted' } },
+      });
+
+      const courseId = await completeCourse();
+      for (const score of [0, 0, 0]) {
+        await takeExam(courseId, score);
+      }
+      expect(await takeExam(courseId, 100)).toEqual({
+        status: 409,
+        body: { error: { type: 'NoAttemptsLeft', maxAttempts: 3 } },
+      });
+    });
+
+    it('keeps the progress of each learner separate', async () => {
+      const courseId = await completeCourse();
+      await takeExam(courseId, 100);
+
+      expect(
+        await rest('GET', `/certifications/${courseId}/1`, { userId: stranger }),
+      ).toMatchObject({
+        body: { learnerId: stranger, courseCompletedAt: null, attempts: [], certificate: null },
+      });
+    });
+
+    it('rejects unknown resources, invalid input and missing users', async () => {
+      const courseId = await completeCourse();
+      const get = (url: string) => rest('GET', url, { userId: learner });
+
+      expect((await takeExam(randomUUID(), 100)).status).toBe(404);
+      expect((await get(`/certificates/${randomUUID()}`)).status).toBe(404);
+      expect((await get('/certificates/not-a-code')).status).toBe(400);
+      expect((await get(`/certifications/${courseId}/0`)).status).toBe(400);
+      expect((await get(`/certifications/${courseId}/99999999999`)).status).toBe(400);
+      expect((await takeExam(courseId, '100')).status).toBe(400);
+      expect((await takeExam(courseId, 101)).status).toBe(422);
+      expect((await takeExam(courseId, 100, null)).status).toBe(401);
+    });
+  });
+
+  describe('UC3 over GraphQL', () => {
+    const fields = `{
+      courseCompletedAt attempts { number passed }
+      certificate { verificationCode learnerId courseTitle issuedAt }
+    }`;
+    const takeExam = `mutation ($courseId: ID!, $score: Int!) {
+      takeExam(courseId: $courseId, courseVersion: 1, score: $score) ${fields}
+    }`;
+    const certification = `query ($courseId: ID!) {
+      certification(courseId: $courseId, courseVersion: 1) ${fields}
+    }`;
+    const certificate = `query ($code: ID!) {
+      certificate(verificationCode: $code) { verificationCode learnerId courseTitle issuedAt }
+    }`;
+
+    it('issues a certificate that anyone can verify', async () => {
+      const courseId = await completeCourse();
+      const passed = await graphql(takeExam, { courseId, score: 70 }, learner);
+      expect(passed).toMatchObject({
+        data: {
+          takeExam: {
+            attempts: [{ number: 1, passed: true }],
+            certificate: { learnerId: learner, courseTitle: 'Domain-Driven Design' },
+          },
+        },
+      });
+      expect(await graphql(certification, { courseId }, learner)).toEqual({
+        data: { certification: passed.data.takeExam },
+      });
+
+      const code = passed.data.takeExam.certificate.verificationCode;
+      expect(await graphql(certificate, { code }, null)).toEqual({
+        data: { certificate: passed.data.takeExam.certificate },
+      });
+      expect(await graphql(certificate, { code: randomUUID() }, null)).toEqual({
+        data: { certificate: null },
+      });
+    });
+
+    it('reports domain errors with their code and details', async () => {
+      const { id } = await publishCourse();
+      expect(await graphql(takeExam, { courseId: id, score: 100 }, learner)).toMatchObject({
+        errors: [{ extensions: { code: 'CourseNotCompleted' } }],
+      });
+
+      const courseId = await completeCourse();
+      for (const score of [0, 0, 0]) {
+        await graphql(takeExam, { courseId, score }, learner);
+      }
+      expect(await graphql(takeExam, { courseId, score: 100 }, learner)).toMatchObject({
+        errors: [{ extensions: { code: 'NoAttemptsLeft', maxAttempts: 3 } }],
+      });
+      expect(await graphql(takeExam, { courseId, score: 100 }, null)).toMatchObject({
         errors: [{ extensions: { code: 'MissingUser' } }],
       });
     });

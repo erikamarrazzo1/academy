@@ -1,6 +1,8 @@
 import type { DatabasePool } from '../../shared/database.ts';
 import type { EventSubscription } from '../../shared/types.ts';
+import { createCertificationGraphQL } from './graphql.ts';
 import { createCertificationRepo } from './repo.ts';
+import { createCertificationRoutes } from './routes.ts';
 import { courseCompletedSchema, coursePublishedSchema } from './schemas.ts';
 import { createCertificationService } from './service.ts';
 
@@ -22,5 +24,10 @@ export function createCertificationModule({ pool }: { pool: DatabasePool }) {
         service.recordCourseCompletion(id, courseCompletedSchema.parse(payload), occurredAt),
     },
   ];
-  return { service, subscriptions };
+  return {
+    service,
+    subscriptions,
+    routes: createCertificationRoutes(service),
+    graphql: createCertificationGraphQL(service),
+  };
 }

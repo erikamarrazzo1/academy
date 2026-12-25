@@ -1,7 +1,20 @@
 import { z } from 'zod';
 import { idSchema } from '../../shared/schemas.ts';
 import type { UserId } from '../../shared/types.ts';
-import type { CourseId } from './types.ts';
+import type { CourseId, VerificationCode } from './types.ts';
+
+const maxPostgresInteger = 2 ** 31 - 1;
+
+export const certificationParamsSchema = z.object({
+  courseId: idSchema<CourseId>(),
+  courseVersion: z.coerce.number().int().min(1).max(maxPostgresInteger),
+});
+
+export const certificateParamsSchema = z.object({
+  verificationCode: idSchema<VerificationCode>(),
+});
+
+export const examSchema = z.object({ score: z.number() });
 
 export const coursePublishedSchema = z
   .object({

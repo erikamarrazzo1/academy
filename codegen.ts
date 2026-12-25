@@ -8,7 +8,11 @@ const generateFor = (context: string): CodegenConfig['generates'] => ({
 });
 
 const config: CodegenConfig = {
-  generates: { ...generateFor('catalog'), ...generateFor('enrollments') },
+  generates: {
+    ...generateFor('catalog'),
+    ...generateFor('enrollments'),
+    ...generateFor('certification'),
+  },
   config: {
     contextType: '../../shared/graphql.ts#GraphQLContext',
     scalars: { ID: 'string' },
