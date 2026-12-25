@@ -33,7 +33,6 @@ export type CourseVersion = {
   readonly modules: ReadonlyArray<Module>;
   readonly number: Scalars['Int']['output'];
   readonly prerequisites: ReadonlyArray<Scalars['ID']['output']>;
-  /** ISO 8601 date, null for a draft. */
   readonly publishedAt?: Maybe<Scalars['String']['output']>;
   readonly title: Scalars['String']['output'];
 };
@@ -55,7 +54,6 @@ export type Lesson = {
   readonly title: Scalars['String']['output'];
 };
 
-/** Omit the id of a new lesson, repeat it to keep an existing one. */
 export type LessonInput = {
   readonly id?: InputMaybe<Scalars['ID']['input']>;
   readonly title: Scalars['String']['input'];
@@ -68,7 +66,6 @@ export type Module = {
   readonly title: Scalars['String']['output'];
 };
 
-/** Omit the id of a new module, repeat it to keep an existing one. */
 export type ModuleInput = {
   readonly id?: InputMaybe<Scalars['ID']['input']>;
   readonly lessons?: InputMaybe<ReadonlyArray<LessonInput>>;
@@ -100,7 +97,6 @@ export type MutationPublishCourseArgs = {
 
 export type Query = {
   readonly __typename?: 'Query';
-  /** The published version is visible to everyone, the draft only to the author. */
   readonly course?: Maybe<Course>;
 };
 

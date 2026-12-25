@@ -10,7 +10,6 @@ export interface ModuleOutline {
   readonly lessonIds: readonly LessonId[];
 }
 
-/** What this context needs to know about a published course version. */
 export interface PublishedCourse {
   readonly id: CourseId;
   readonly version: number;
@@ -56,7 +55,6 @@ export interface EnrollmentsTransaction {
   savePublishedCourse(course: PublishedCourse): Promise<void>;
   findLatestCourse(id: CourseId): Promise<PublishedCourse | null>;
   findCompletedCourses(learnerId: UserId): Promise<ReadonlySet<CourseId>>;
-  /** Returns false if the learner is already enrolled in this course version. */
   insertEnrollment(enrollment: EnrollmentState): Promise<boolean>;
   findEnrollmentForUpdate(learnerId: UserId, id: EnrollmentId): Promise<EnrollmentState | null>;
   saveProgress(enrollment: EnrollmentState, events: readonly CourseCompleted[]): Promise<void>;
@@ -69,7 +67,6 @@ export interface EnrollmentsRepo {
 
 export interface EnrollmentsService {
   recordPublishedCourse(eventId: string, course: PublishedCourse): Promise<void>;
-  /** Enrolls in the latest published version of the course. */
   enroll(learnerId: UserId, courseId: CourseId): Promise<Result<EnrollmentState, EnrollError>>;
   getEnrollment(
     learnerId: UserId,

@@ -19,7 +19,6 @@ type SchemaDefinition = Parameters<typeof createSchema<ServerContext & GraphQLCo
 
 const rootTypeDefs = readFileSync(new URL('./schema.graphql', import.meta.url), 'utf8');
 
-/** The part of the schema owned by one context. */
 export interface GraphQLModule {
   typeDefs: string;
   resolvers: Exclude<SchemaDefinition['resolvers'], readonly unknown[] | undefined>;

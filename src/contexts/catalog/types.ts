@@ -106,7 +106,6 @@ export interface CourseInput {
 }
 
 export interface CatalogTransaction {
-  /** Prerequisites of every course. No other transaction can change them until this one ends. */
   lockPrerequisites(): Promise<ReadonlyMap<CourseId, readonly CourseId[]>>;
   findCourseForUpdate(id: CourseId): Promise<CourseState | null>;
   save(course: CourseState, events: readonly CoursePublished[]): Promise<void>;

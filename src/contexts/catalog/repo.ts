@@ -41,7 +41,6 @@ function createTransaction(trx: Transaction<CatalogDatabase>): CatalogTransactio
     async lockPrerequisites() {
       await sql`select pg_advisory_xact_lock(hashtext('catalog.prerequisites'))`.execute(trx);
 
-      // Versions from the latest published one onwards: that one and the draft, if any.
       const rows = await trx
         .selectFrom('courses')
         .leftJoin('course_prerequisites', (join) =>

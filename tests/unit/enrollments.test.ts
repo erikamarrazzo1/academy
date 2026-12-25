@@ -122,7 +122,6 @@ describe('Enrollment', () => {
         const done = new Set<LessonId>();
         const events = [];
 
-        // The second pass, in course order, always brings the course to its end.
         for (const lessonId of [...attempts, ...modules.flatMap((module) => module.lessonIds)]) {
           const moduleIndex = modules.findIndex((module) => module.lessonIds.includes(lessonId));
           const unlocked = modules

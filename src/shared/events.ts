@@ -17,7 +17,6 @@ export async function saveEvents(
   }
 }
 
-/** Returns false if the event had already been handled by this context. */
 export async function markEventProcessed(
   trx: QueryExecutorProvider,
   schema: string,
@@ -32,7 +31,6 @@ export async function markEventProcessed(
 
 export interface EventDeliveryDeps {
   pool: DatabasePool;
-  /** Schemas of the contexts that raise events. */
   schemas: readonly string[];
   subscriptions: readonly EventSubscription[];
   onError: (error: unknown) => void;
@@ -62,7 +60,6 @@ export function createEventDelivery({
          where published_at is null order by position limit 100`,
       );
       for (const { event_id } of rows) {
-        // A failing event stays in the outbox for the next round, without blocking the others.
         await deliver(schema, event_id).catch(onError);
       }
     }
@@ -72,7 +69,6 @@ export function createEventDelivery({
     const client = await pool.connect();
     try {
       await client.query('begin');
-      // Another process may be delivering the same event: skip it instead of waiting.
       const { rows } = await client.query(
         `select type, payload, occurred_at from ${schema}.outbox
          where event_id = $1 and published_at is null for update skip locked`,

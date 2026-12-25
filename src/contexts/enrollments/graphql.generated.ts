@@ -14,7 +14,6 @@ export type Scalars = {
 
 export type Enrollment = {
   readonly __typename?: 'Enrollment';
-  /** ISO 8601 date, null until every lesson is completed. */
   readonly completedAt?: Maybe<Scalars['String']['output']>;
   readonly courseId: Scalars['ID']['output'];
   readonly courseVersion: Scalars['Int']['output'];
@@ -38,7 +37,6 @@ export type ModuleProgress = {
 export type Mutation = {
   readonly __typename?: 'Mutation';
   readonly completeLesson: Enrollment;
-  /** Enrolls in the latest published version of the course. */
   readonly enroll: Enrollment;
 };
 
@@ -55,7 +53,6 @@ export type MutationEnrollArgs = {
 
 export type Query = {
   readonly __typename?: 'Query';
-  /** Visible only to the enrolled learner. */
   readonly enrollment?: Maybe<Enrollment>;
 };
 

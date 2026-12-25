@@ -93,7 +93,6 @@ export class PrerequisiteGraph {
     this.#prerequisites = prerequisites;
   }
 
-  /** The cycle that would appear if `course` required `prerequisites`, or null if there is none. */
   findCycle(course: CourseId, prerequisites: readonly CourseId[]): readonly CourseId[] | null {
     const requiredBy = new Map<CourseId, CourseId>();
     const toVisit: CourseId[] = [];
@@ -157,7 +156,6 @@ export class Course {
     return new Course(state);
   }
 
-  /** Latest published version. Earlier ones are history and play no part in any decision. */
   get published(): CourseVersion | null {
     return this.#published;
   }
@@ -188,7 +186,6 @@ export class Course {
     };
   }
 
-  /** What `viewerId` may see: drafts are private to the author. */
   visibleTo(viewerId: UserId | null): CourseState | null {
     if (viewerId === this.authorId) {
       return this.state;

@@ -51,7 +51,6 @@ describe('certification', () => {
     expect(errors).toEqual([]);
   }
 
-  /** Writes to the outbox of another context what that context would write. */
   async function raise(schema: string, event: { type: string; occurredAt: Date }) {
     await saveEvents(new Kysely({ dialect: new PostgresDialect({ pool }) }), schema, [event]);
     await deliver();
@@ -137,7 +136,6 @@ describe('certification', () => {
     const passed = await certification.takeExam(key, 100);
 
     await redeliverEverything();
-    // The same facts with new event ids.
     await publish(key, 'Another title');
     await complete(key, new Date());
 

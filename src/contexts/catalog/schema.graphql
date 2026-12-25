@@ -1,5 +1,4 @@
 extend type Query {
-  "The published version is visible to everyone, the draft only to the author."
   course(id: ID!): Course
 }
 

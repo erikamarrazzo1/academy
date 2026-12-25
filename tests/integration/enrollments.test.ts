@@ -53,7 +53,6 @@ describe('enrollments', () => {
     return errors;
   };
 
-  /** Writes to the outbox of the catalog what publishing a course would write. */
   async function publish({
     id = randomUUID() as CourseId,
     version = 1,

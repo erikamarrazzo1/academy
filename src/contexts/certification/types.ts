@@ -8,7 +8,6 @@ export interface Exam {
   readonly maxAttempts: number;
 }
 
-/** What this context needs to know about a published course version. */
 export interface PublishedCourse {
   readonly id: CourseId;
   readonly version: number;
@@ -23,7 +22,6 @@ export interface ExamAttempt {
   readonly takenAt: Date;
 }
 
-/** Copies the course title, so that it stays valid whatever happens to the course. */
 export interface Certificate {
   readonly verificationCode: VerificationCode;
   readonly learnerId: UserId;
@@ -63,7 +61,6 @@ export interface CertificationTransaction {
   markEventProcessed(eventId: string): Promise<boolean>;
   savePublishedCourse(course: PublishedCourse): Promise<void>;
   saveCourseCompletion(key: CertificationKey, completedAt: Date): Promise<void>;
-  /** Returns null if the course version is unknown. */
   findCertificationForUpdate(key: CertificationKey): Promise<CertificationState | null>;
   saveAttempt(
     key: CertificationKey,

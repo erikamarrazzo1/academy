@@ -8,7 +8,6 @@ import type {
   VerificationCode,
 } from './types.ts';
 
-/** The path of one learner to the certificate of one course version. */
 export class Certification {
   readonly learnerId: UserId;
   readonly course: PublishedCourse;
@@ -38,7 +37,6 @@ export class Certification {
     };
   }
 
-  /** Issues the certificate, with the given code, if the exam is passed. */
   takeExam(
     score: number,
     verificationCode: VerificationCode,
