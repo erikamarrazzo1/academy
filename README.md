@@ -2,7 +2,7 @@
 
 An online learning platform (courses, enrollments, certificates) built as a Domain-Driven Design modular monolith in plain TypeScript.
 
-Authors create courses and publish them in versions, so an edit never affects learners who are already enrolled. A course can require other courses to be completed first. Learners enroll, complete lessons in order, take the exam and receive a certificate that anyone can verify.
+Teachers create courses and publish them in versions, so an edit never affects learners who are already enrolled. A course can require other courses to be completed first. Learners enroll, complete lessons in order, take the exam and, if they pass, receive a certificate that anyone can verify.
 
 ## Technologies
 
@@ -36,22 +36,25 @@ Then try the API from the browser:
 
 The start-up creates three test users, all with the password `academy-demo`:
 
-- `author@academy.test`
-- `learner@academy.test`
-- `other-learner@academy.test`
+| Email                        | Role      | Can                                           |
+| ---------------------------- | --------- | --------------------------------------------- |
+| `teacher@academy.test`       | `teacher` | Create and publish courses, grade their exams |
+| `learner@academy.test`       | `learner` | Enroll, complete lessons, see their exams     |
+| `other-learner@academy.test` | `learner` | The same                                      |
 
 ### A complete tour in Swagger UI
 
 To log in, click **Authorize**, enter email and password under `basicAuth`, and run `POST /login`. Then click **Authorize** again and paste the `accessToken` under `bearerAuth`. It is valid for one hour.
 
-1. Log in as `author@academy.test`.
+1. Log in as `teacher@academy.test`.
 2. Run `POST /courses` with the example body, and copy the `id` of the course.
 3. Run `POST /courses/{id}/publish`, and copy the `id` of the lesson.
 4. Log in as `learner@academy.test`, replacing the previous token.
 5. Run `POST /enrollments` with the course `id`, and copy the `id` of the enrollment. Events reach the other contexts in about a second, so a course just published may not be found at the first try.
 6. Run `POST /enrollments/{id}/lessons/{lessonId}/complete`. The course is now completed.
-7. Run `POST /certifications/{courseId}/{courseVersion}/attempts` with version `1` and the example score, and copy the `verificationCode`.
-8. Run `GET /certificates/{verificationCode}`. It needs no token: anyone can verify a certificate.
+7. Log in again as `teacher@academy.test`: the exam is graded by the teacher who created the course.
+8. Run `POST /certifications/{courseId}/{courseVersion}/attempts` with version `1` and the example body, and copy the `verificationCode`.
+9. Run `GET /certificates/{verificationCode}`. It needs no token: anyone can verify a certificate.
 
 `docker compose down` stops everything. Add `-v` to delete the data too.
 
@@ -121,9 +124,9 @@ flowchart LR
 
 ### Authentication
 
-`POST /login` checks email and password and returns a signed JWT with the user id. The other requests send it as a `Bearer` token, over REST or GraphQL. The server verifies it once, before any route, and the contexts only receive the user id.
+`POST /login` checks email and password and returns a signed JWT with the user id and role. The other requests send it as a `Bearer` token, over REST or GraphQL. The server verifies it once, before any route.
 
-Permissions are business rules, so they live in the contexts: only its author can edit a course, and learners see only their own enrollments and exams. Published courses and certificates are public.
+Each operation requires one role, `teacher` or `learner`. Ownership is checked inside the contexts: teachers edit and grade only the courses they created, and learners see only their own enrollments and exams. Published courses and certificates are public.
 
 ### How events travel
 
@@ -135,25 +138,25 @@ Delivery is at least once and in no guaranteed order. `certification` accepts a 
 
 ## Use cases
 
-**UC1. An author creates and publishes a course.** Prerequisite cycles and incomplete courses are rejected. A published version never changes: an edit starts a new draft, and existing enrollments keep their version.
+**UC1. A teacher creates and publishes a course.** Prerequisite cycles and incomplete courses are rejected. A published version never changes: an edit starts a new draft, and existing enrollments keep their version.
 
 **UC2. A learner enrolls and progresses.** Prerequisites must be completed first, and modules unlock in order. Completing a lesson twice changes nothing, and `CourseCompleted` is raised exactly once.
 
-**UC3. Exam and certification.** The exam requires a completed course and has a limited number of attempts. Passing it issues one immutable certificate per learner and course version, with a public verification code.
+**UC3. Exam and certification.** The exam requires a completed course and has a limited number of attempts, graded by the teacher who created the course. Passing it issues one immutable certificate per learner and course version, with a public verification code.
 
-|     | REST                                                     | GraphQL          |
-| --- | -------------------------------------------------------- | ---------------- |
-|     | `POST /login`                                            |                  |
-| UC1 | `POST /courses`                                          | `createCourse`   |
-|     | `GET /courses/:id`                                       | `course`         |
-|     | `PUT /courses/:id`                                       | `editCourse`     |
-|     | `POST /courses/:id/publish`                              | `publishCourse`  |
-| UC2 | `POST /enrollments`                                      | `enroll`         |
-|     | `GET /enrollments/:id`                                   | `enrollment`     |
-|     | `POST /enrollments/:id/lessons/:lessonId/complete`       | `completeLesson` |
-| UC3 | `POST /certifications/:courseId/:courseVersion/attempts` | `takeExam`       |
-|     | `GET /certifications/:courseId/:courseVersion`           | `certification`  |
-|     | `GET /certificates/:verificationCode`                    | `certificate`    |
+|     | REST                                                     | GraphQL             |
+| --- | -------------------------------------------------------- | ------------------- |
+|     | `POST /login`                                            |                     |
+| UC1 | `POST /courses`                                          | `createCourse`      |
+|     | `GET /courses/:id`                                       | `course`            |
+|     | `PUT /courses/:id`                                       | `editCourse`        |
+|     | `POST /courses/:id/publish`                              | `publishCourse`     |
+| UC2 | `POST /enrollments`                                      | `enroll`            |
+|     | `GET /enrollments/:id`                                   | `enrollment`        |
+|     | `POST /enrollments/:id/lessons/:lessonId/complete`       | `completeLesson`    |
+| UC3 | `POST /certifications/:courseId/:courseVersion/attempts` | `recordExamAttempt` |
+|     | `GET /certifications/:courseId/:courseVersion`           | `certification`     |
+|     | `GET /certificates/:verificationCode`                    | `certificate`       |
 
 ## Development
 
@@ -190,16 +193,15 @@ npm test
 | [Kysely and plain SQL migrations](docs/adr/0006-persistence.md)                     | Table types are written by hand                       |
 | [Basic login and one-hour JWT](docs/adr/0007-authentication.md)                     | A token cannot be revoked before it expires           |
 
-The exam is simplified: the caller sends a score from 0 to 100, because questions and grading would add little to the model.
+The exam is simplified: the teacher sends a score from 0 to 100, because questions and grading would add little to the model.
 
 ## What I would do in production
 
 - **Identity.** Use an identity provider with OpenID Connect, refresh tokens and revocation. Add HTTPS, a limit on login attempts, and a signing secret kept in a secret manager.
-- **Roles.** Any user can create courses today. Separate authors from learners, and accept exam scores only from a trusted grading service.
 - **Failing events.** An event that always fails is retried forever. I would add backoff, a dead-letter table and an alert.
 - **New consumers.** A new context misses the events delivered before it existed. I would track delivery per consumer and support replay.
 - **Outbox growth.** Delete or archive delivered events and old processed ids.
 - **Observability.** Add traces that follow an event from one context to the next, and metrics on outbox lag and handler failures.
-- **Extracting a context.** `certification` is the best candidate: it only consumes events. Its schema and API would move with it, and a message broker would replace the in-process delivery.
+- **Moving a context to its own service.** Contexts run in one process today. If one had to scale or be released on its own, I would start with `certification`, because no other context depends on it. It would take its schema and API with it, and receive events through a message broker instead of the in-process delivery.
 - **Event contracts.** Once contexts deploy separately, events need explicit versions and compatibility checks.
 - **Continuous integration.** Run lint, type-check, architecture rules and tests on every push.

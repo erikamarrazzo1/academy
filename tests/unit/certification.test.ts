@@ -11,9 +11,11 @@ import type { UserId } from '../../src/shared/types.ts';
 const now = new Date('2026-01-01T10:00:00Z');
 const later = new Date('2026-01-02T10:00:00Z');
 const learnerId = 'ada' as UserId;
+const authorId = 'grace' as UserId;
 
 const course: PublishedCourse = {
   id: 'ddd' as CourseId,
+  authorId,
   version: 2,
   title: 'Domain-Driven Design',
   exam: { passingScore: 70, maxAttempts: 2 },
@@ -29,7 +31,7 @@ const start = ({ exam = course.exam, courseCompletedAt = now as Date | null } = 
   });
 
 const takeExam = (certification: Certification, score: number, code = 'code', at = now) =>
-  certification.takeExam(score, code as VerificationCode, at);
+  certification.takeExam(score, authorId, code as VerificationCode, at);
 
 describe('Certification', () => {
   it('allows the exam only after the course is completed', () => {
@@ -73,6 +75,18 @@ describe('Certification', () => {
       error: { type: 'NoAttemptsLeft', maxAttempts: 2 },
     });
     expect(certification.state.certificate).toBeNull();
+  });
+
+  it('accepts results only from the author of the course', () => {
+    const certification = start();
+
+    for (const gradedBy of [learnerId, 'another teacher' as UserId]) {
+      expect(certification.takeExam(100, gradedBy, 'code' as VerificationCode, now)).toEqual({
+        ok: false,
+        error: { type: 'NotCourseAuthor' },
+      });
+    }
+    expect(certification.state).toMatchObject({ attempts: [], certificate: null });
   });
 
   it('never changes the certificate once issued', () => {

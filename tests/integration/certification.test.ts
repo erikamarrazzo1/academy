@@ -16,6 +16,8 @@ import type { EventSubscription, UserId } from '../../src/shared/types.ts';
 
 const completedAt = new Date('2026-01-01T10:00:00Z');
 
+const authorId = randomUUID() as UserId;
+
 const newKey = (): CertificationKey => ({
   learnerId: randomUUID() as UserId,
   courseId: randomUUID() as CourseId,
@@ -60,7 +62,7 @@ describe('certification', () => {
     raise('catalog', {
       type: 'CoursePublished',
       occurredAt: new Date(),
-      ...{ courseId, version: courseVersion, title, modules: [], prerequisites: [] },
+      ...{ courseId, authorId, version: courseVersion, title, modules: [], prerequisites: [] },
       ...{ exam: { passingScore: 70, maxAttempts: 3 } },
     });
 
@@ -78,10 +80,10 @@ describe('certification', () => {
     await publish(key, 'Domain-Driven Design');
     await complete(key);
 
-    expect(await certification.takeExam(key, 69)).toMatchObject({
+    expect(await certification.takeExam(key, 69, authorId)).toMatchObject({
       value: { attempts: [{ number: 1, passed: false }], certificate: null },
     });
-    const passed = await certification.takeExam(key, 70);
+    const passed = await certification.takeExam(key, 70, authorId);
     expect(passed).toMatchObject({
       value: {
         courseCompletedAt: completedAt,
@@ -103,28 +105,28 @@ describe('certification', () => {
   it('refuses the exam until that version of the course is completed', async () => {
     const key = newKey();
     const second = { ...key, courseVersion: 2 };
-    expect(await certification.takeExam(key, 100)).toMatchObject({
+    expect(await certification.takeExam(key, 100, authorId)).toMatchObject({
       error: { type: 'CourseNotFound' },
     });
 
     await publish(key);
     await publish(second);
     await complete(key);
-    expect(await certification.takeExam(second, 100)).toMatchObject({
+    expect(await certification.takeExam(second, 100, authorId)).toMatchObject({
       error: { type: 'CourseNotCompleted' },
     });
-    expect((await certification.takeExam(key, 100)).ok).toBe(true);
+    expect((await certification.takeExam(key, 100, authorId)).ok).toBe(true);
   });
 
   it('accepts the completion before the publication', async () => {
     const key = newKey();
     await complete(key);
-    expect(await certification.takeExam(key, 100)).toMatchObject({
+    expect(await certification.takeExam(key, 100, authorId)).toMatchObject({
       error: { type: 'CourseNotFound' },
     });
 
     await publish(key);
-    expect(await certification.takeExam(key, 100)).toMatchObject({
+    expect(await certification.takeExam(key, 100, authorId)).toMatchObject({
       value: { certificate: key },
     });
   });
@@ -133,14 +135,14 @@ describe('certification', () => {
     const key = newKey();
     await publish(key);
     await complete(key);
-    const passed = await certification.takeExam(key, 100);
+    const passed = await certification.takeExam(key, 100, authorId);
 
     await redeliverEverything();
     await publish(key, 'Another title');
     await complete(key, new Date());
 
     expect(await certification.getCertification(key)).toEqual(passed);
-    expect(await certification.takeExam(key, 100)).toMatchObject({
+    expect(await certification.takeExam(key, 100, authorId)).toMatchObject({
       error: { type: 'ExamAlreadyPassed' },
     });
   });
@@ -151,7 +153,7 @@ describe('certification', () => {
     await complete(key);
 
     const results = await Promise.all(
-      Array.from({ length: 5 }, () => certification.takeExam(key, 100)),
+      Array.from({ length: 5 }, () => certification.takeExam(key, 100, authorId)),
     );
     expect(results.filter((result) => result.ok)).toHaveLength(1);
     expect(results.filter((result) => !result.ok)).toEqual(
@@ -165,7 +167,7 @@ describe('certification', () => {
     await complete(key);
 
     const results = await Promise.all(
-      Array.from({ length: 5 }, () => certification.takeExam(key, 0)),
+      Array.from({ length: 5 }, () => certification.takeExam(key, 0, authorId)),
     );
     expect(results.filter((result) => result.ok)).toHaveLength(3);
     expect(results.filter((result) => !result.ok)).toEqual(
@@ -177,7 +179,7 @@ describe('certification', () => {
     const key = newKey();
     await publish(key);
     await complete(key);
-    await certification.takeExam(key, 100);
+    await certification.takeExam(key, 100, authorId);
 
     const insert = `insert into certification.certificates values ($1, $2, $3, 1, 'Course', now())`;
     await expect(

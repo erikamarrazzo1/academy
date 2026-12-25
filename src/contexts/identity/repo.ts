@@ -1,10 +1,10 @@
 import { Kysely, PostgresDialect } from 'kysely';
 import type { DatabasePool } from '../../shared/database.ts';
-import type { UserId } from '../../shared/types.ts';
+import type { Role, UserId } from '../../shared/types.ts';
 import type { UsersRepo } from './types.ts';
 
 interface IdentityDatabase {
-  users: { id: UserId; email: string; password_hash: string };
+  users: { id: UserId; email: string; password_hash: string; role: Role };
 }
 
 export function createUsersRepo(pool: DatabasePool): UsersRepo {
@@ -18,7 +18,9 @@ export function createUsersRepo(pool: DatabasePool): UsersRepo {
         .selectAll()
         .where('email', '=', email)
         .executeTakeFirst();
-      return row ? { id: row.id, email: row.email, passwordHash: row.password_hash } : null;
+      return row
+        ? { id: row.id, email: row.email, passwordHash: row.password_hash, role: row.role }
+        : null;
     },
   };
 }

@@ -1,7 +1,6 @@
-import type { Result, UserId } from '../../shared/types.ts';
+import type { CurrentUser, Result } from '../../shared/types.ts';
 
-export interface User {
-  readonly id: UserId;
+export interface User extends CurrentUser {
   readonly email: string;
   readonly passwordHash: string;
 }
@@ -18,11 +17,11 @@ export interface UsersRepo {
 }
 
 export interface TokenIssuer {
-  issue(userId: UserId, now: Date): Promise<AccessToken>;
-  verify(token: string, now: Date): Promise<UserId | null>;
+  issue(user: CurrentUser, now: Date): Promise<AccessToken>;
+  verify(token: string, now: Date): Promise<CurrentUser | null>;
 }
 
 export interface IdentityService {
   login(email: string, password: string): Promise<Result<AccessToken, InvalidCredentials>>;
-  authenticate(token: string): Promise<UserId | null>;
+  authenticate(token: string): Promise<CurrentUser | null>;
 }

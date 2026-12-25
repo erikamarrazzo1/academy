@@ -19,7 +19,7 @@ export function createIdentityService({
       const user = await repo.findByEmail(email);
       const verified = await verifyPassword(password, user?.passwordHash ?? null);
       return user && verified
-        ? ok(await tokens.issue(user.id, now()))
+        ? ok(await tokens.issue(user, now()))
         : err({ type: 'InvalidCredentials' });
     },
 

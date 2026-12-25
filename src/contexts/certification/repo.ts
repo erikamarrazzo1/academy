@@ -23,6 +23,7 @@ interface KeyColumns {
 interface CertificationDatabase {
   published_courses: {
     course_id: CourseId;
+    author_id: UserId;
     version: number;
     title: string;
     passing_score: number;
@@ -65,11 +66,12 @@ function createTransaction(trx: Transaction<CertificationDatabase>): Certificati
   return {
     markEventProcessed: (eventId) => markEventProcessed(trx, schema, eventId),
 
-    async savePublishedCourse({ id, version, title, exam }) {
+    async savePublishedCourse({ id, authorId, version, title, exam }) {
       await trx
         .insertInto('published_courses')
         .values({
           course_id: id,
+          author_id: authorId,
           version,
           title,
           passing_score: exam.passingScore,
@@ -149,6 +151,7 @@ async function findCertification(
     learnerId: key.learnerId,
     course: {
       id: course.course_id,
+      authorId: course.author_id,
       version: course.version,
       title: course.title,
       exam: { passingScore: course.passing_score, maxAttempts: course.max_attempts },

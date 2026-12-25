@@ -28,6 +28,8 @@ describe('application', () => {
       '0003_enrollments.sql',
       '0004_certification.sql',
       '0005_identity.sql',
+      '0006_user_roles.sql',
+      '0007_course_author.sql',
     ]);
     expect(await migrate(databaseUrl)).toEqual([]);
 

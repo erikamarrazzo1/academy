@@ -234,6 +234,7 @@ export class Course {
       type: 'CoursePublished',
       occurredAt: now,
       courseId: this.id,
+      authorId: this.authorId,
       version: number,
       title: content.title,
       modules: content.modules.map((module) => ({

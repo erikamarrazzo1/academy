@@ -1,10 +1,11 @@
 import type { FastifyReply } from 'fastify';
-import { bearerAuth, type HttpServer, requireUserId } from '../../shared/server.ts';
+import { bearerAuth, type HttpServer, requireRole } from '../../shared/server.ts';
 import { toCertificateResponse, toCertificationResponse } from './graphql.ts';
 import { certificateParamsSchema, certificationParamsSchema, examSchema } from './schemas.ts';
 import type { CertificationError, CertificationService } from './types.ts';
 
 const statusByError: Record<CertificationError['type'], number> = {
+  NotCourseAuthor: 403,
   CertificateNotFound: 404,
   CourseNotFound: 404,
   CourseNotCompleted: 409,
@@ -26,7 +27,7 @@ export function createCertificationRoutes(service: CertificationService) {
         },
       },
       async (request, reply) => {
-        const learnerId = requireUserId(request);
+        const learnerId = requireRole(request, 'learner');
         const params = request.params;
         const result = await service.getCertification({ learnerId, ...params });
         return result.ok
@@ -40,17 +41,17 @@ export function createCertificationRoutes(service: CertificationService) {
       {
         schema: {
           tags: ['certification'],
-          summary: 'Take the exam',
+          summary: 'Record the result of an exam',
           security: bearerAuth,
           params: certificationParamsSchema,
           body: examSchema,
         },
       },
       async (request, reply) => {
-        const learnerId = requireUserId(request);
+        const gradedBy = requireRole(request, 'teacher');
         const params = request.params;
-        const { score } = request.body;
-        const result = await service.takeExam({ learnerId, ...params }, score);
+        const { learnerId, score } = request.body;
+        const result = await service.takeExam({ learnerId, ...params }, score, gradedBy);
         return result.ok
           ? reply.code(201).send(toCertificationResponse(result.value))
           : sendError(reply, result.error);

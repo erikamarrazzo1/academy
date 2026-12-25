@@ -2,7 +2,7 @@
 
 ## Context
 
-Authors improve courses while learners are studying them. An edit must not move lessons under a learner or change what a certificate attests.
+Teachers improve courses while learners are studying them. An edit must not move lessons under a learner or change what a certificate attests.
 
 ## Decision
 

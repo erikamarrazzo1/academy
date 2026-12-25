@@ -4,14 +4,22 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { migrate } from '../../database/migrate.ts';
 import { type Application, createApplication } from '../../src/app/app.ts';
 import { createTokenIssuer } from '../../src/contexts/identity/security.ts';
-import type { UserId } from '../../src/shared/types.ts';
+import type { Role, UserId } from '../../src/shared/types.ts';
 
 const jwtSecret = 'a-secret-of-at-least-32-characters';
 const tokens = createTokenIssuer(jwtSecret);
 
 const author = randomUUID();
 const learner = randomUUID();
-const stranger = randomUUID();
+const otherAuthor = randomUUID();
+const otherLearner = randomUUID();
+
+const roles = new Map<string, Role>([
+  [author, 'teacher'],
+  [otherAuthor, 'teacher'],
+  [learner, 'learner'],
+  [otherLearner, 'learner'],
+]);
 
 const courseInput = (overrides: object = {}) => ({
   title: 'Domain-Driven Design',
@@ -39,7 +47,10 @@ describe('API', () => {
     if (!userId) {
       return {};
     }
-    const { value } = await tokens.issue(userId as UserId, new Date());
+    const { value } = await tokens.issue(
+      { id: userId as UserId, role: roles.get(userId.toLowerCase()) as Role },
+      new Date(),
+    );
     return { authorization: `Bearer ${value}` };
   }
 
@@ -132,8 +143,8 @@ describe('API', () => {
       const { id } = await create();
       const body = courseInput();
 
-      expect((await rest('GET', `/courses/${id}`, { userId: stranger })).status).toBe(404);
-      expect((await rest('PUT', `/courses/${id}`, { userId: stranger, body })).status).toBe(403);
+      expect((await rest('GET', `/courses/${id}`, { userId: otherAuthor })).status).toBe(404);
+      expect((await rest('PUT', `/courses/${id}`, { userId: otherAuthor, body })).status).toBe(403);
       expect((await rest('POST', '/courses', { userId: null, body })).status).toBe(401);
     });
 
@@ -174,7 +185,7 @@ describe('API', () => {
 
     it('creates, publishes and revises a course', async () => {
       const { id, draft } = await create();
-      expect(await graphql(course, { id }, stranger)).toEqual({ data: { course: null } });
+      expect(await graphql(course, { id }, otherAuthor)).toEqual({ data: { course: null } });
 
       expect(await graphql(publishCourse, { id })).toEqual({
         data: {
@@ -208,7 +219,7 @@ describe('API', () => {
       expect(await graphql(publishCourse, { id: b.id })).toMatchObject({
         errors: [{ extensions: { code: 'IncompleteCourse', missing: [{ part: 'exam' }] } }],
       });
-      expect(await graphql(publishCourse, { id: a.id }, stranger)).toMatchObject({
+      expect(await graphql(publishCourse, { id: a.id }, otherAuthor)).toMatchObject({
         errors: [{ extensions: { code: 'NotCourseAuthor' } }],
       });
     });
@@ -314,9 +325,9 @@ describe('API', () => {
       const course = await publishCourse();
       const { id } = (await enroll(course.id)).body;
 
-      expect((await rest('GET', `/enrollments/${id}`, { userId: stranger })).status).toBe(404);
+      expect((await rest('GET', `/enrollments/${id}`, { userId: otherLearner })).status).toBe(404);
       expect((await rest('GET', `/enrollments/${id}`, { userId: null })).status).toBe(401);
-      expect((await complete(id, course.lessons[0], stranger)).status).toBe(404);
+      expect((await complete(id, course.lessons[0], otherLearner)).status).toBe(404);
     });
 
     it('rejects unknown courses and lessons, missing users and malformed ids', async () => {
@@ -362,7 +373,9 @@ describe('API', () => {
       expect(await graphql(enrollment, { id }, learner)).toEqual({
         data: { enrollment: completed.data.completeLesson },
       });
-      expect(await graphql(enrollment, { id }, stranger)).toEqual({ data: { enrollment: null } });
+      expect(await graphql(enrollment, { id }, otherLearner)).toEqual({
+        data: { enrollment: null },
+      });
     });
 
     it('reports domain errors with their code and details', async () => {
@@ -397,8 +410,11 @@ describe('API', () => {
   }
 
   describe('UC3 over REST', () => {
-    const takeExam = (courseId: string, score: unknown, userId: string | null = learner) =>
-      rest('POST', `/certifications/${courseId}/1/attempts`, { userId, body: { score } });
+    const takeExam = (courseId: string, score: unknown, userId: string | null = author) =>
+      rest('POST', `/certifications/${courseId}/1/attempts`, {
+        userId,
+        body: { learnerId: learner, score },
+      });
 
     it('issues a certificate that anyone can verify', async () => {
       const courseId = await completeCourse();
@@ -462,14 +478,23 @@ describe('API', () => {
       });
     });
 
+    it('lets only the author of the course record results', async () => {
+      const courseId = await completeCourse();
+      expect(await takeExam(courseId, 100, otherAuthor)).toEqual({
+        status: 403,
+        body: { error: { type: 'NotCourseAuthor' } },
+      });
+      expect((await takeExam(courseId, 100, learner)).body.error.type).toBe('Forbidden');
+    });
+
     it('keeps the progress of each learner separate', async () => {
       const courseId = await completeCourse();
       await takeExam(courseId, 100);
 
       expect(
-        await rest('GET', `/certifications/${courseId}/1`, { userId: stranger }),
+        await rest('GET', `/certifications/${courseId}/1`, { userId: otherLearner }),
       ).toMatchObject({
-        body: { learnerId: stranger, courseCompletedAt: null, attempts: [], certificate: null },
+        body: { learnerId: otherLearner, courseCompletedAt: null, attempts: [], certificate: null },
       });
     });
 
@@ -493,8 +518,10 @@ describe('API', () => {
       courseCompletedAt attempts { number passed }
       certificate { verificationCode learnerId courseTitle issuedAt }
     }`;
-    const takeExam = `mutation ($courseId: ID!, $score: Int!) {
-      takeExam(courseId: $courseId, courseVersion: 1, score: $score) ${fields}
+    const takeExam = `mutation ($learnerId: ID!, $courseId: ID!, $score: Int!) {
+      recordExamAttempt(
+        learnerId: $learnerId, courseId: $courseId, courseVersion: 1, score: $score
+      ) ${fields}
     }`;
     const certification = `query ($courseId: ID!) {
       certification(courseId: $courseId, courseVersion: 1) ${fields}
@@ -505,22 +532,22 @@ describe('API', () => {
 
     it('issues a certificate that anyone can verify', async () => {
       const courseId = await completeCourse();
-      const passed = await graphql(takeExam, { courseId, score: 70 }, learner);
+      const passed = await graphql(takeExam, { learnerId: learner, courseId, score: 70 }, author);
       expect(passed).toMatchObject({
         data: {
-          takeExam: {
+          recordExamAttempt: {
             attempts: [{ number: 1, passed: true }],
             certificate: { learnerId: learner, courseTitle: 'Domain-Driven Design' },
           },
         },
       });
       expect(await graphql(certification, { courseId }, learner)).toEqual({
-        data: { certification: passed.data.takeExam },
+        data: { certification: passed.data.recordExamAttempt },
       });
 
-      const code = passed.data.takeExam.certificate.verificationCode;
+      const code = passed.data.recordExamAttempt.certificate.verificationCode;
       expect(await graphql(certificate, { code }, null)).toEqual({
-        data: { certificate: passed.data.takeExam.certificate },
+        data: { certificate: passed.data.recordExamAttempt.certificate },
       });
       expect(await graphql(certificate, { code: randomUUID() }, null)).toEqual({
         data: { certificate: null },
@@ -529,19 +556,58 @@ describe('API', () => {
 
     it('reports domain errors with their code and details', async () => {
       const { id } = await publishCourse();
-      expect(await graphql(takeExam, { courseId: id, score: 100 }, learner)).toMatchObject({
+      expect(
+        await graphql(takeExam, { learnerId: learner, courseId: id, score: 100 }, author),
+      ).toMatchObject({
         errors: [{ extensions: { code: 'CourseNotCompleted' } }],
       });
 
       const courseId = await completeCourse();
       for (const score of [0, 0, 0]) {
-        await graphql(takeExam, { courseId, score }, learner);
+        await graphql(takeExam, { learnerId: learner, courseId, score }, author);
       }
-      expect(await graphql(takeExam, { courseId, score: 100 }, learner)).toMatchObject({
+      expect(
+        await graphql(takeExam, { learnerId: learner, courseId, score: 100 }, author),
+      ).toMatchObject({
         errors: [{ extensions: { code: 'NoAttemptsLeft', maxAttempts: 3 } }],
       });
-      expect(await graphql(takeExam, { courseId, score: 100 }, null)).toMatchObject({
+      expect(
+        await graphql(takeExam, { learnerId: learner, courseId, score: 100 }, null),
+      ).toMatchObject({
         errors: [{ extensions: { code: 'Unauthenticated' } }],
+      });
+    });
+  });
+
+  describe('roles', () => {
+    const id = randomUUID();
+    const enrollment = { courseId: id };
+    const attempt = { learnerId: learner, score: 100 };
+
+    it.each([
+      ['a learner', 'create a course', learner, '/courses', courseInput()],
+      ['a learner', 'publish a course', learner, `/courses/${id}/publish`, undefined],
+      ['a teacher', 'enroll', author, '/enrollments', enrollment],
+      ['a learner', 'record an exam', learner, `/certifications/${id}/1/attempts`, attempt],
+    ])('do not let %s %s over REST', async (_who, _what, userId, url, body) => {
+      expect(await rest('POST', url, { userId, ...(body ? { body } : {}) })).toMatchObject({
+        status: 403,
+        body: { error: { type: 'Forbidden' } },
+      });
+    });
+
+    it.each([
+      ['a learner', 'create a course', learner, 'createCourse(input: { title: "DDD" }) { id }'],
+      ['a teacher', 'enroll', author, `enroll(courseId: "${id}") { id }`],
+      [
+        'a learner',
+        'record an exam',
+        learner,
+        `recordExamAttempt(learnerId: "${learner}", courseId: "${id}", courseVersion: 1, score: 100) { courseId }`,
+      ],
+    ])('do not let %s %s over GraphQL', async (_who, _what, userId, mutation) => {
+      expect(await graphql(`mutation { ${mutation} }`, {}, userId)).toMatchObject({
+        errors: [{ extensions: { code: 'Forbidden' } }],
       });
     });
   });

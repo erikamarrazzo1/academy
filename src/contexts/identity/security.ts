@@ -1,7 +1,7 @@
 import { randomBytes, type ScryptOptions, scrypt, timingSafeEqual } from 'node:crypto';
 import { jwtVerify, SignJWT } from 'jose';
 import { JOSEError } from 'jose/errors';
-import { parseUserId } from '../../shared/schemas.ts';
+import { tokenClaimsSchema } from './schemas.ts';
 import type { TokenIssuer } from './types.ts';
 
 const scryptOptions: ScryptOptions = { N: 2 ** 15, r: 8, p: 3, maxmem: 64 * 1024 * 1024 };
@@ -35,12 +35,12 @@ function deriveHash(password: string, salt: Buffer): Promise<Buffer> {
 export function createTokenIssuer(secret: string): TokenIssuer {
   const key = new TextEncoder().encode(secret);
   return {
-    async issue(userId, now) {
+    async issue({ id, role }, now) {
       const issuedAt = Math.floor(now.getTime() / 1000);
-      const value = await new SignJWT()
+      const value = await new SignJWT({ role })
         .setProtectedHeader({ alg: algorithm })
         .setIssuer(issuer)
-        .setSubject(userId)
+        .setSubject(id)
         .setIssuedAt(issuedAt)
         .setExpirationTime(issuedAt + tokenLifetimeSeconds)
         .sign(key);
@@ -55,7 +55,8 @@ export function createTokenIssuer(secret: string): TokenIssuer {
           requiredClaims: ['exp'],
           currentDate: now,
         });
-        return parseUserId(payload.sub);
+        const claims = tokenClaimsSchema.safeParse(payload).data;
+        return claims ? { id: claims.sub, role: claims.role } : null;
       } catch (error) {
         if (error instanceof JOSEError) {
           return null;

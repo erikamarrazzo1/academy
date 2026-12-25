@@ -39,10 +39,14 @@ export class Certification {
 
   takeExam(
     score: number,
+    gradedBy: UserId,
     verificationCode: VerificationCode,
     now: Date,
   ): Result<ExamAttempt, TakeExamError> {
     const { passingScore, maxAttempts } = this.course.exam;
+    if (gradedBy !== this.course.authorId) {
+      return err({ type: 'NotCourseAuthor' });
+    }
     if (!Number.isInteger(score) || score < 0 || score > 100) {
       return err({ type: 'InvalidScore' });
     }

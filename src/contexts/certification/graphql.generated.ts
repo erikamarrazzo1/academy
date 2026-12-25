@@ -44,13 +44,14 @@ export type ExamAttempt = {
 
 export type Mutation = {
   readonly __typename?: 'Mutation';
-  readonly takeExam: Certification;
+  readonly recordExamAttempt: Certification;
 };
 
 
-export type MutationTakeExamArgs = {
+export type MutationRecordExamAttemptArgs = {
   courseId: Scalars['ID']['input'];
   courseVersion: Scalars['Int']['input'];
+  learnerId: Scalars['ID']['input'];
   score: Scalars['Int']['input'];
 };
 
@@ -196,7 +197,7 @@ export type ExamAttemptResolvers<ContextType = GraphQLContext, ParentType extend
 };
 
 export type MutationResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['Mutation'] = ResolversParentTypes['Mutation']> = {
-  takeExam?: Resolver<ResolversTypes['Certification'], ParentType, ContextType, RequireFields<MutationTakeExamArgs, 'courseId' | 'courseVersion' | 'score'>>;
+  recordExamAttempt?: Resolver<ResolversTypes['Certification'], ParentType, ContextType, RequireFields<MutationRecordExamAttemptArgs, 'courseId' | 'courseVersion' | 'learnerId' | 'score'>>;
 };
 
 export type QueryResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['Query'] = ResolversParentTypes['Query']> = {

@@ -152,6 +152,7 @@ describe('Course', () => {
         type: 'CoursePublished',
         occurredAt: now,
         courseId: id,
+        authorId: author,
         version: 1,
         title: 'Domain-Driven Design',
         modules: [{ id: 'm1', lessonIds: ['l1', 'l2'] }],

@@ -10,7 +10,7 @@ Enrolling requires the prerequisites of a course, and the exam requires its comp
 - Contexts never query each other. Each one stores a local copy of the facts it needs, taken from events.
 - Each context has its own PostgreSQL schema and its own types, even for shared concepts such as `CourseId`.
 
-`enrollments` keeps the modules, lessons and prerequisites of each published version, without titles. `certification` keeps the title, the exam rules and the completions.
+`enrollments` keeps the modules, lessons and prerequisites of each published version, without titles. `certification` keeps the author, the title, the exam rules and the completions.
 
 ## Alternatives
 

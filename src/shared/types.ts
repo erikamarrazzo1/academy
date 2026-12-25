@@ -4,6 +4,13 @@ export type Brand<T, Name extends string> = T & { readonly [brand]: Name };
 
 export type UserId = Brand<string, 'UserId'>;
 
+export type Role = 'teacher' | 'learner';
+
+export interface CurrentUser {
+  readonly id: UserId;
+  readonly role: Role;
+}
+
 export type Ok<T> = { ok: true; value: T };
 export type Err<E> = { ok: false; error: E };
 

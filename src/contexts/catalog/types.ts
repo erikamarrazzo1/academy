@@ -46,6 +46,7 @@ export interface CoursePublished {
   readonly type: 'CoursePublished';
   readonly occurredAt: Date;
   readonly courseId: CourseId;
+  readonly authorId: UserId;
   readonly version: number;
   readonly title: string;
   readonly modules: readonly { readonly id: ModuleId; readonly lessonIds: readonly LessonId[] }[];

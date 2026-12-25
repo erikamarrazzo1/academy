@@ -4,10 +4,10 @@ import { GraphQLError } from 'graphql';
 import { createSchema, createYoga } from 'graphql-yoga';
 import type { z } from 'zod';
 import type { HttpServer } from './server.ts';
-import type { Result, UserId } from './types.ts';
+import type { CurrentUser, Result, Role, UserId } from './types.ts';
 
 export interface GraphQLContext {
-  userId: UserId | null;
+  user: CurrentUser | null;
 }
 
 interface ServerContext extends Record<string, unknown> {
@@ -30,7 +30,7 @@ export function registerGraphQL(server: HttpServer, modules: readonly GraphQLMod
       typeDefs: [rootTypeDefs, ...modules.map((module) => module.typeDefs)],
       resolvers: modules.map((module) => module.resolvers),
     }),
-    context: ({ req }) => ({ userId: req.userId }),
+    context: ({ req }) => ({ user: req.user }),
     logging: false,
   });
 
@@ -41,13 +41,16 @@ export function registerGraphQL(server: HttpServer, modules: readonly GraphQLMod
   });
 }
 
-export function requireUser({ userId }: GraphQLContext): UserId {
-  if (!userId) {
+export function requireRole({ user }: GraphQLContext, role: Role): UserId {
+  if (!user) {
     throw new GraphQLError('An access token is required', {
       extensions: { code: 'Unauthenticated' },
     });
   }
-  return userId;
+  if (user.role !== role) {
+    throw new GraphQLError(`The ${role} role is required`, { extensions: { code: 'Forbidden' } });
+  }
+  return user.id;
 }
 
 export function parseArgs<Schema extends z.ZodType>(

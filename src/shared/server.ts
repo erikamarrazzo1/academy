@@ -11,11 +11,11 @@ import Fastify, {
 } from 'fastify';
 import { jsonSchemaTransform, type ZodTypeProvider } from 'fastify-type-provider-zod';
 import { ZodError, type ZodType } from 'zod';
-import type { UserId } from './types.ts';
+import type { CurrentUser, Role, UserId } from './types.ts';
 
 declare module 'fastify' {
   interface FastifyRequest {
-    userId: UserId | null;
+    user: CurrentUser | null;
   }
 }
 
@@ -32,7 +32,7 @@ export const basicAuth = [{ basicAuth: [] }];
 
 export interface HttpServerDeps {
   isReady: () => Promise<boolean>;
-  authenticate: (token: string) => Promise<UserId | null>;
+  authenticate: (token: string) => Promise<CurrentUser | null>;
   logger: boolean;
 }
 
@@ -47,11 +47,14 @@ export class HttpError extends Error {
   }
 }
 
-export function requireUserId({ userId }: FastifyRequest): UserId {
-  if (!userId) {
+export function requireRole({ user }: FastifyRequest, role: Role): UserId {
+  if (!user) {
     throw new HttpError(401, 'Unauthenticated', 'An access token is required');
   }
-  return userId;
+  if (user.role !== role) {
+    throw new HttpError(403, 'Forbidden', `The ${role} role is required`);
+  }
+  return user.id;
 }
 
 export function createHttpServer({ isReady, authenticate, logger }: HttpServerDeps): HttpServer {
@@ -76,12 +79,12 @@ export function createHttpServer({ isReady, authenticate, logger }: HttpServerDe
   });
   server.register(swaggerUi, { routePrefix: '/docs' });
 
-  server.decorateRequest('userId', null);
+  server.decorateRequest('user', null);
   server.addHook('onRequest', async (request) => {
     const [, token] = /^Bearer (\S+)$/i.exec(request.headers.authorization ?? '') ?? [];
     if (token) {
-      request.userId = await authenticate(token);
-      if (!request.userId) {
+      request.user = await authenticate(token);
+      if (!request.user) {
         throw new HttpError(401, 'InvalidToken', 'The access token is invalid or expired');
       }
     }

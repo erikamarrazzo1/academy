@@ -5,10 +5,11 @@ import { migrate } from '../../database/migrate.ts';
 import { seed } from '../../database/seed.ts';
 import { type Application, createApplication } from '../../src/app/app.ts';
 import { createTokenIssuer } from '../../src/contexts/identity/security.ts';
-import type { UserId } from '../../src/shared/types.ts';
+import type { CurrentUser, UserId } from '../../src/shared/types.ts';
 
 const jwtSecret = 'a-secret-of-at-least-32-characters';
 const authorId = '11111111-1111-4111-8111-111111111111' as UserId;
+const author: CurrentUser = { id: authorId, role: 'teacher' };
 
 describe('identity', () => {
   let postgres: StartedPostgreSqlContainer;
@@ -40,7 +41,7 @@ describe('identity', () => {
   const createCourse = (token: string) => send('/courses', `Bearer ${token}`, { title: 'DDD' });
 
   it('exchanges email and password for a token that identifies the user', async () => {
-    const login = await send('/login', basic('Author@academy.test:academy-demo'));
+    const login = await send('/login', basic('Teacher@academy.test:academy-demo'));
     expect(login.statusCode).toBe(200);
     expect(login.json()).toEqual({
       accessToken: expect.any(String),
@@ -59,9 +60,9 @@ describe('identity', () => {
   });
 
   it.each([
-    ['a wrong password', basic('author@academy.test:wrong')],
+    ['a wrong password', basic('teacher@academy.test:wrong')],
     ['an unknown email', basic('nobody@academy.test:academy-demo')],
-    ['an empty password', basic('author@academy.test:')],
+    ['an empty password', basic('teacher@academy.test:')],
     ['malformed credentials', basic('author')],
     ['unreadable credentials', 'Basic %%%'],
     ['no credentials', undefined],
@@ -76,10 +77,10 @@ describe('identity', () => {
     const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000);
     const tokens = createTokenIssuer(jwtSecret);
 
-    const recent = await tokens.issue(authorId, minutesAgo(59));
+    const recent = await tokens.issue(author, minutesAgo(59));
     expect((await createCourse(recent.value)).statusCode).toBe(201);
 
-    const expired = await createCourse((await tokens.issue(authorId, minutesAgo(61))).value);
+    const expired = await createCourse((await tokens.issue(author, minutesAgo(61))).value);
     expect(expired.statusCode).toBe(401);
     expect(expired.headers['www-authenticate']).toBe('Bearer');
     expect(expired.json()).toMatchObject({ error: { type: 'InvalidToken' } });
@@ -87,12 +88,12 @@ describe('identity', () => {
 
   it('rejects tokens it did not sign', async () => {
     const forged = await createTokenIssuer('another-secret-of-32-characters!!').issue(
-      authorId,
+      author,
       new Date(),
     );
     const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
     const exp = Math.floor(Date.now() / 1000) + 60;
-    const unsigned = `${encode({ alg: 'none' })}.${encode({ iss: 'academy', sub: authorId, exp })}.`;
+    const unsigned = `${encode({ alg: 'none' })}.${encode({ iss: 'academy', sub: authorId, role: 'teacher', exp })}.`;
 
     for (const token of [forged.value, unsigned, 'not-a-token']) {
       expect((await createCourse(token)).statusCode).toBe(401);
@@ -103,7 +104,7 @@ describe('identity', () => {
     const client = new Client({ connectionString: postgres.getConnectionUri() });
     await client.connect();
     try {
-      const select = 'select email, password_hash from identity.users order by email';
+      const select = 'select email, role, password_hash from identity.users order by email';
       const { rows } = await client.query(select);
       expect(rows).toHaveLength(3);
       expect(new Set(rows.map((row) => row.password_hash)).size).toBe(3);

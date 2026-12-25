@@ -31,14 +31,19 @@ export function createCertificationService({
       });
     },
 
-    async takeExam(key, score) {
+    async takeExam(key, score, gradedBy) {
       return repo.transaction(async (tx) => {
         const state = await tx.findCertificationForUpdate(key);
         if (!state) {
           return err({ type: 'CourseNotFound' });
         }
         const certification = Certification.restore(state);
-        const attempt = certification.takeExam(score, generateCode() as VerificationCode, now());
+        const attempt = certification.takeExam(
+          score,
+          gradedBy,
+          generateCode() as VerificationCode,
+          now(),
+        );
         if (!attempt.ok) {
           return attempt;
         }

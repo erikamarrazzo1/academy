@@ -1,5 +1,5 @@
 import type { FastifyReply } from 'fastify';
-import { bearerAuth, type HttpServer, requireUserId } from '../../shared/server.ts';
+import { bearerAuth, type HttpServer, requireRole } from '../../shared/server.ts';
 import type { Result } from '../../shared/types.ts';
 import { toEnrollmentResponse } from './graphql.ts';
 import { enrollmentParamsSchema, enrollSchema, lessonParamsSchema } from './schemas.ts';
@@ -27,7 +27,7 @@ export function createEnrollmentsRoutes(service: EnrollmentsService) {
         },
       },
       async (request, reply) => {
-        const userId = requireUserId(request);
+        const userId = requireRole(request, 'learner');
         const { courseId } = request.body;
         return send(reply, await service.enroll(userId, courseId), 201);
       },
@@ -44,7 +44,7 @@ export function createEnrollmentsRoutes(service: EnrollmentsService) {
         },
       },
       async (request, reply) => {
-        const userId = requireUserId(request);
+        const userId = requireRole(request, 'learner');
         const { id } = request.params;
         return send(reply, await service.getEnrollment(userId, id));
       },
@@ -61,7 +61,7 @@ export function createEnrollmentsRoutes(service: EnrollmentsService) {
         },
       },
       async (request, reply) => {
-        const userId = requireUserId(request);
+        const userId = requireRole(request, 'learner');
         const { id, lessonId } = request.params;
         return send(reply, await service.completeLesson(userId, id, lessonId));
       },

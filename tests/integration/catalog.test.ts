@@ -67,6 +67,7 @@ describe('catalog', () => {
     expect(await publishedEvents(id)).toEqual([
       {
         courseId: id,
+        authorId: author,
         version: 1,
         title: 'Domain-Driven Design',
         modules: [{ id: module?.id, lessonIds: [module?.lessons[0]?.id] }],

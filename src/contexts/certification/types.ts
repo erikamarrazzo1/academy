@@ -10,6 +10,7 @@ export interface Exam {
 
 export interface PublishedCourse {
   readonly id: CourseId;
+  readonly authorId: UserId;
   readonly version: number;
   readonly title: string;
   readonly exam: Exam;
@@ -40,6 +41,7 @@ export interface CertificationState {
 }
 
 export type TakeExamError =
+  | { type: 'NotCourseAuthor' }
   | { type: 'InvalidScore' }
   | { type: 'CourseNotCompleted' }
   | { type: 'ExamAlreadyPassed' }
@@ -81,6 +83,7 @@ export interface CertificationService {
   takeExam(
     key: CertificationKey,
     score: number,
+    gradedBy: UserId,
   ): Promise<Result<CertificationState, TakeExamError | CourseNotFound>>;
   getCertification(key: CertificationKey): Promise<Result<CertificationState, CourseNotFound>>;
   verifyCertificate(code: VerificationCode): Promise<Result<Certificate, CertificateNotFound>>;

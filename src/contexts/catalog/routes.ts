@@ -1,5 +1,5 @@
 import type { FastifyReply } from 'fastify';
-import { bearerAuth, type HttpServer, requireUserId } from '../../shared/server.ts';
+import { bearerAuth, type HttpServer, requireRole } from '../../shared/server.ts';
 import type { Result } from '../../shared/types.ts';
 import { toCourseResponse } from './graphql.ts';
 import { courseInputSchema, courseParamsSchema } from './schemas.ts';
@@ -30,7 +30,7 @@ export function createCatalogRoutes(service: CatalogService) {
         },
       },
       async (request, reply) => {
-        const userId = requireUserId(request);
+        const userId = requireRole(request, 'teacher');
         const input = request.body;
         return send(reply, await service.createCourse(userId, input), 201);
       },
@@ -48,7 +48,7 @@ export function createCatalogRoutes(service: CatalogService) {
       },
       async (request, reply) => {
         const { id } = request.params;
-        return send(reply, await service.getCourse(request.userId, id));
+        return send(reply, await service.getCourse(request.user?.id ?? null, id));
       },
     );
 
@@ -64,7 +64,7 @@ export function createCatalogRoutes(service: CatalogService) {
         },
       },
       async (request, reply) => {
-        const userId = requireUserId(request);
+        const userId = requireRole(request, 'teacher');
         const { id } = request.params;
         const input = request.body;
         return send(reply, await service.editCourse(userId, id, input));
@@ -82,7 +82,7 @@ export function createCatalogRoutes(service: CatalogService) {
         },
       },
       async (request, reply) => {
-        const userId = requireUserId(request);
+        const userId = requireRole(request, 'teacher');
         const { id } = request.params;
         return send(reply, await service.publishCourse(userId, id));
       },

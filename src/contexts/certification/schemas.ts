@@ -14,11 +14,14 @@ export const certificateParamsSchema = z.object({
   verificationCode: idSchema<VerificationCode>(),
 });
 
-export const examSchema = z.object({ score: z.number() }).meta({ example: { score: 85 } });
+export const examSchema = z
+  .object({ learnerId: idSchema<UserId>(), score: z.number() })
+  .meta({ example: { learnerId: '22222222-2222-4222-8222-222222222222', score: 85 } });
 
 export const coursePublishedSchema = z
   .object({
     courseId: idSchema<CourseId>(),
+    authorId: idSchema<UserId>(),
     version: z.number(),
     title: z.string(),
     exam: z.object({ passingScore: z.number(), maxAttempts: z.number() }),
