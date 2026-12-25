@@ -1,12 +1,18 @@
 import Fastify, { type FastifyError, type FastifyInstance, type FastifyRequest } from 'fastify';
 import { ZodError } from 'zod';
-import { parseUserId } from './schemas.ts';
 import type { UserId } from './types.ts';
+
+declare module 'fastify' {
+  interface FastifyRequest {
+    userId: UserId | null;
+  }
+}
 
 export type HttpServer = FastifyInstance;
 
 export interface HttpServerDeps {
   isReady: () => Promise<boolean>;
+  authenticate: (token: string) => Promise<UserId | null>;
   logger: boolean;
 }
 
@@ -21,20 +27,26 @@ export class HttpError extends Error {
   }
 }
 
-export function getUserId(request: FastifyRequest): UserId | null {
-  return parseUserId(request.headers['x-user-id']);
-}
-
-export function requireUserId(request: FastifyRequest): UserId {
-  const userId = getUserId(request);
+export function requireUserId({ userId }: FastifyRequest): UserId {
   if (!userId) {
-    throw new HttpError(401, 'MissingUser', 'The x-user-id header must contain a UUID');
+    throw new HttpError(401, 'Unauthenticated', 'An access token is required');
   }
   return userId;
 }
 
-export function createHttpServer({ isReady, logger }: HttpServerDeps): HttpServer {
+export function createHttpServer({ isReady, authenticate, logger }: HttpServerDeps): HttpServer {
   const server = Fastify({ logger });
+
+  server.decorateRequest('userId', null);
+  server.addHook('onRequest', async (request) => {
+    const [, token] = /^Bearer (\S+)$/i.exec(request.headers.authorization ?? '') ?? [];
+    if (token) {
+      request.userId = await authenticate(token);
+      if (!request.userId) {
+        throw new HttpError(401, 'InvalidToken', 'The access token is invalid or expired');
+      }
+    }
+  });
 
   server.setErrorHandler<FastifyError | HttpError | ZodError>((error, request, reply) => {
     if (error instanceof ZodError) {
@@ -45,6 +57,9 @@ export function createHttpServer({ isReady, logger }: HttpServerDeps): HttpServe
     if (statusCode >= 500) {
       request.log.error(error);
       return reply.code(500).send({ error: { type: 'InternalError' } });
+    }
+    if (statusCode === 401) {
+      reply.header('www-authenticate', 'Bearer');
     }
     const type = error instanceof HttpError ? error.type : 'InvalidRequest';
     return reply.code(statusCode).send({ error: { type, message: error.message } });

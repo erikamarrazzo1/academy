@@ -4,13 +4,15 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { migrate } from '../../database/migrate.ts';
 import { type Application, createApplication } from '../../src/app/app.ts';
 
+const jwtSecret = 'a-secret-of-at-least-32-characters';
+
 describe('application', () => {
   let postgres: StartedPostgreSqlContainer;
   let app: Application;
 
   beforeAll(async () => {
     postgres = await new PostgreSqlContainer('postgres:17-alpine').start();
-    app = createApplication({ databaseUrl: postgres.getConnectionUri() });
+    app = createApplication({ databaseUrl: postgres.getConnectionUri(), jwtSecret });
   });
 
   afterAll(async () => {
@@ -25,6 +27,7 @@ describe('application', () => {
       '0002_catalog_courses.sql',
       '0003_enrollments.sql',
       '0004_certification.sql',
+      '0005_identity.sql',
     ]);
     expect(await migrate(databaseUrl)).toEqual([]);
 
@@ -56,7 +59,10 @@ describe('application', () => {
   });
 
   it('is unavailable when the database does not answer', async () => {
-    const offline = createApplication({ databaseUrl: 'postgres://nobody@127.0.0.1:1/none' });
+    const offline = createApplication({
+      databaseUrl: 'postgres://nobody@127.0.0.1:1/none',
+      jwtSecret,
+    });
     try {
       const response = await offline.http.inject('/health');
       expect(response.statusCode).toBe(503);

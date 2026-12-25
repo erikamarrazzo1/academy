@@ -1,5 +1,5 @@
 import type { FastifyReply } from 'fastify';
-import { getUserId, type HttpServer, requireUserId } from '../../shared/server.ts';
+import { type HttpServer, requireUserId } from '../../shared/server.ts';
 import type { Result } from '../../shared/types.ts';
 import { toCourseResponse } from './graphql.ts';
 import { courseInputSchema, courseParamsSchema } from './schemas.ts';
@@ -27,7 +27,7 @@ export function createCatalogRoutes(service: CatalogService) {
 
     server.get('/courses/:id', async (request, reply) => {
       const { id } = courseParamsSchema.parse(request.params);
-      return send(reply, await service.getCourse(getUserId(request), id));
+      return send(reply, await service.getCourse(request.userId, id));
     });
 
     server.put('/courses/:id', async (request, reply) => {

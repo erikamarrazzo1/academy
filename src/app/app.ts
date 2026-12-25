@@ -1,6 +1,7 @@
 import { createCatalogModule } from '../contexts/catalog/index.ts';
 import { createCertificationModule } from '../contexts/certification/index.ts';
 import { createEnrollmentsModule } from '../contexts/enrollments/index.ts';
+import { createIdentityModule } from '../contexts/identity/index.ts';
 import { createDatabasePool, isDatabaseReachable } from '../shared/database.ts';
 import { createEventDelivery, type EventDelivery } from '../shared/events.ts';
 import { registerGraphQL } from '../shared/graphql.ts';
@@ -8,6 +9,7 @@ import { createHttpServer, type HttpServer } from '../shared/server.ts';
 
 export interface ApplicationOptions {
   databaseUrl: string;
+  jwtSecret: string;
   logger?: boolean;
 }
 
@@ -19,10 +21,16 @@ export interface Application {
 
 export function createApplication({
   databaseUrl,
+  jwtSecret,
   logger = false,
 }: ApplicationOptions): Application {
   const pool = createDatabasePool(databaseUrl);
-  const http = createHttpServer({ isReady: () => isDatabaseReachable(pool), logger });
+  const identity = createIdentityModule({ pool, jwtSecret });
+  const http = createHttpServer({
+    isReady: () => isDatabaseReachable(pool),
+    authenticate: identity.service.authenticate,
+    logger,
+  });
 
   const catalog = createCatalogModule({ pool });
   const enrollments = createEnrollmentsModule({ pool });
@@ -35,6 +43,7 @@ export function createApplication({
     onError: (error) => http.log.error(error, 'Event delivery failed'),
   });
 
+  http.register(identity.routes);
   http.register(catalog.routes);
   http.register(enrollments.routes);
   http.register(certification.routes);

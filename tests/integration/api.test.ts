@@ -3,6 +3,11 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testconta
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { migrate } from '../../database/migrate.ts';
 import { type Application, createApplication } from '../../src/app/app.ts';
+import { createTokenIssuer } from '../../src/contexts/identity/security.ts';
+import type { UserId } from '../../src/shared/types.ts';
+
+const jwtSecret = 'a-secret-of-at-least-32-characters';
+const tokens = createTokenIssuer(jwtSecret);
 
 const author = randomUUID();
 const learner = randomUUID();
@@ -22,7 +27,7 @@ describe('API', () => {
   beforeAll(async () => {
     postgres = await new PostgreSqlContainer('postgres:17-alpine').start();
     await migrate(postgres.getConnectionUri());
-    app = createApplication({ databaseUrl: postgres.getConnectionUri() });
+    app = createApplication({ databaseUrl: postgres.getConnectionUri(), jwtSecret });
   });
 
   afterAll(async () => {
@@ -30,7 +35,13 @@ describe('API', () => {
     await postgres?.stop();
   });
 
-  const headersOf = (userId: string | null) => (userId ? { 'x-user-id': userId } : {});
+  async function headersOf(userId: string | null): Promise<Record<string, string>> {
+    if (!userId) {
+      return {};
+    }
+    const { value } = await tokens.issue(userId as UserId, new Date());
+    return { authorization: `Bearer ${value}` };
+  }
 
   async function rest(
     method: 'GET' | 'POST' | 'PUT',
@@ -40,7 +51,7 @@ describe('API', () => {
     const response = await app.http.inject({
       method,
       url,
-      headers: headersOf(userId),
+      headers: await headersOf(userId),
       ...(body ? { payload: body } : {}),
     });
     return { status: response.statusCode, body: response.json() };
@@ -50,7 +61,7 @@ describe('API', () => {
     const response = await app.http.inject({
       method: 'POST',
       url: '/graphql',
-      headers: headersOf(userId),
+      headers: await headersOf(userId),
       payload: { query, variables },
     });
     return response.json();
@@ -107,7 +118,6 @@ describe('API', () => {
       expect((await rest('GET', `/courses/${id}`, { userId: stranger })).status).toBe(404);
       expect((await rest('PUT', `/courses/${id}`, { userId: stranger, body })).status).toBe(403);
       expect((await rest('POST', '/courses', { userId: null, body })).status).toBe(401);
-      expect((await rest('POST', '/courses', { userId: 'ada', body })).status).toBe(401);
     });
 
     it('recognises ids whatever their case', async () => {
@@ -188,7 +198,7 @@ describe('API', () => {
 
     it('requires a user and well-formed ids', async () => {
       expect(await graphql(createCourse, { input: courseInput() }, null)).toMatchObject({
-        errors: [{ extensions: { code: 'MissingUser' } }],
+        errors: [{ extensions: { code: 'Unauthenticated' } }],
       });
       expect(await graphql(publishCourse, { id: 'not-a-uuid' })).toMatchObject({
         errors: [{ extensions: { code: 'InvalidRequest', issues: [{ path: ['id'] }] } }],
@@ -353,7 +363,7 @@ describe('API', () => {
         errors: [{ extensions: { code: 'ModuleLocked', blockedBy: basics.modules[0] } }],
       });
       expect(await graphql(enroll, { courseId: basics.id }, null)).toMatchObject({
-        errors: [{ extensions: { code: 'MissingUser' } }],
+        errors: [{ extensions: { code: 'Unauthenticated' } }],
       });
     });
   });
@@ -514,7 +524,7 @@ describe('API', () => {
         errors: [{ extensions: { code: 'NoAttemptsLeft', maxAttempts: 3 } }],
       });
       expect(await graphql(takeExam, { courseId, score: 100 }, null)).toMatchObject({
-        errors: [{ extensions: { code: 'MissingUser' } }],
+        errors: [{ extensions: { code: 'Unauthenticated' } }],
       });
     });
   });

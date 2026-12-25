@@ -17,7 +17,7 @@ services:
 
   migrate:
     build: .
-    command: ["node", "database/migrate.ts"]
+    command: ["sh", "-c", "node database/migrate.ts && node database/seed.ts"]
     environment:
       DATABASE_URL: postgres://academy:academy@postgres:5432/academy
     depends_on:
@@ -29,6 +29,7 @@ services:
     init: true
     environment:
       DATABASE_URL: postgres://academy:academy@postgres:5432/academy
+      JWT_SECRET: ${JWT_SECRET:-local-development-secret-do-not-reuse}
       HOST: 0.0.0.0
       PORT: 3000
     ports:

@@ -3,7 +3,7 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import { GraphQLError } from 'graphql';
 import { createSchema, createYoga } from 'graphql-yoga';
 import type { z } from 'zod';
-import { getUserId, type HttpServer } from './server.ts';
+import type { HttpServer } from './server.ts';
 import type { Result, UserId } from './types.ts';
 
 export interface GraphQLContext {
@@ -30,7 +30,7 @@ export function registerGraphQL(server: HttpServer, modules: readonly GraphQLMod
       typeDefs: [rootTypeDefs, ...modules.map((module) => module.typeDefs)],
       resolvers: modules.map((module) => module.resolvers),
     }),
-    context: ({ req }) => ({ userId: getUserId(req) }),
+    context: ({ req }) => ({ userId: req.userId }),
     logging: false,
   });
 
@@ -43,8 +43,8 @@ export function registerGraphQL(server: HttpServer, modules: readonly GraphQLMod
 
 export function requireUser({ userId }: GraphQLContext): UserId {
   if (!userId) {
-    throw new GraphQLError('The x-user-id header must contain a UUID', {
-      extensions: { code: 'MissingUser' },
+    throw new GraphQLError('An access token is required', {
+      extensions: { code: 'Unauthenticated' },
     });
   }
   return userId;

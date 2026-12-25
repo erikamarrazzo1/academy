@@ -59,7 +59,7 @@ export default {
       from: {
         pathNot: [
           '^src/shared/(config|database|events|graphql|schemas|server)\\.ts$',
-          '^src/contexts/[^/]+/(graphql|graphql\\.generated|repo|routes|schemas)\\.ts$',
+          '^src/contexts/[^/]+/(graphql|graphql\\.generated|repo|routes|schemas|security)\\.ts$',
         ],
       },
       to: { path: 'node_modules/' },

@@ -1,7 +1,7 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { Kysely, PostgresDialect, sql } from 'kysely';
 import { type Migration, type MigrationProvider, Migrator } from 'kysely/migration';
-import { loadConfig } from '../src/shared/config.ts';
+import { loadDatabaseConfig } from '../src/shared/config.ts';
 import { createDatabasePool } from '../src/shared/database.ts';
 
 const directory = new URL('./migrations/', import.meta.url);
@@ -37,6 +37,6 @@ export async function migrate(databaseUrl: string): Promise<string[]> {
 }
 
 if (import.meta.main) {
-  const applied = await migrate(loadConfig(process.env).databaseUrl);
+  const applied = await migrate(loadDatabaseConfig(process.env).databaseUrl);
   console.log(applied.length > 0 ? `Applied: ${applied.join(', ')}` : 'Already up to date');
 }
