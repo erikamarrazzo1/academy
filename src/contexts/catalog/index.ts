@@ -6,7 +6,7 @@ import { createCatalogService } from './service.ts';
 
 export type { CoursePublished } from './types.ts';
 
-export function createCatalogModule({ pool }: { readonly pool: DatabasePool }) {
+export function createCatalogModule({ pool }: { pool: DatabasePool }) {
   const service = createCatalogService({
     repo: createCatalogRepo(pool),
     generateId: () => crypto.randomUUID(),

@@ -6,13 +6,13 @@ import { registerGraphQL } from '../shared/graphql.ts';
 import { createHttpServer, type HttpServer } from '../shared/server.ts';
 
 export interface ApplicationOptions {
-  readonly databaseUrl: string;
-  readonly logger?: boolean;
+  databaseUrl: string;
+  logger?: boolean;
 }
 
 export interface Application {
-  readonly http: HttpServer;
-  readonly events: EventDelivery;
+  http: HttpServer;
+  events: EventDelivery;
   close(): Promise<void>;
 }
 

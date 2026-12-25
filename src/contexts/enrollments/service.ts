@@ -3,9 +3,9 @@ import { Enrollment } from './domain.ts';
 import type { EnrollmentId, EnrollmentsRepo, EnrollmentsService } from './types.ts';
 
 export interface EnrollmentsServiceDeps {
-  readonly repo: EnrollmentsRepo;
-  readonly generateId: () => string;
-  readonly now: () => Date;
+  repo: EnrollmentsRepo;
+  generateId: () => string;
+  now: () => Date;
 }
 
 export function createEnrollmentsService({

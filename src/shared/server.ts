@@ -6,13 +6,13 @@ import type { UserId } from './types.ts';
 export type HttpServer = FastifyInstance;
 
 export interface HttpServerDeps {
-  readonly isReady: () => Promise<boolean>;
-  readonly logger: boolean;
+  isReady: () => Promise<boolean>;
+  logger: boolean;
 }
 
 export class HttpError extends Error {
-  readonly statusCode: number;
-  readonly type: string;
+  statusCode: number;
+  type: string;
 
   constructor(statusCode: number, type: string, message: string) {
     super(message);

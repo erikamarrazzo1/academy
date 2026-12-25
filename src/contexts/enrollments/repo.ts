@@ -127,7 +127,7 @@ async function findEnrollment(
   trx: Transaction<EnrollmentsDatabase>,
   learnerId: UserId,
   id: EnrollmentId,
-  { lock }: { readonly lock: boolean },
+  { lock }: { lock: boolean },
 ): Promise<EnrollmentState | null> {
   const row = await trx
     .selectFrom('enrollments')

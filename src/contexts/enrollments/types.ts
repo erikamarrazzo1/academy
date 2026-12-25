@@ -37,20 +37,17 @@ export interface CourseCompleted {
 }
 
 export type PrerequisitesNotCompleted = {
-  readonly type: 'PrerequisitesNotCompleted';
-  readonly missing: readonly CourseId[];
+  type: 'PrerequisitesNotCompleted';
+  missing: readonly CourseId[];
 };
 
 export type CompleteLessonError =
-  | { readonly type: 'LessonNotFound' }
-  | { readonly type: 'ModuleLocked'; readonly blockedBy: ModuleId };
+  { type: 'LessonNotFound' } | { type: 'ModuleLocked'; blockedBy: ModuleId };
 
 export type EnrollError =
-  | { readonly type: 'CourseNotFound' }
-  | { readonly type: 'AlreadyEnrolled' }
-  | PrerequisitesNotCompleted;
+  { type: 'CourseNotFound' } | { type: 'AlreadyEnrolled' } | PrerequisitesNotCompleted;
 
-export type EnrollmentNotFound = { readonly type: 'EnrollmentNotFound' };
+export type EnrollmentNotFound = { type: 'EnrollmentNotFound' };
 
 export type EnrollmentsError = EnrollError | EnrollmentNotFound | CompleteLessonError;
 

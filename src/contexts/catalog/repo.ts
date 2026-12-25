@@ -97,7 +97,7 @@ function createTransaction(trx: Transaction<CatalogDatabase>): CatalogTransactio
 async function findCourse(
   trx: Transaction<CatalogDatabase>,
   id: CourseId,
-  { lock }: { readonly lock: boolean },
+  { lock }: { lock: boolean },
 ): Promise<CourseState | null> {
   const course = await trx
     .selectFrom('courses')

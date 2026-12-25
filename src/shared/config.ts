@@ -7,9 +7,9 @@ const configSchema = z.object({
 });
 
 export interface Config {
-  readonly databaseUrl: string;
-  readonly host: string;
-  readonly port: number;
+  databaseUrl: string;
+  host: string;
+  port: number;
 }
 
 export function loadConfig(env: Readonly<Record<string, string | undefined>>): Config {

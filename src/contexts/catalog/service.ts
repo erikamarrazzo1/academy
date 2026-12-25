@@ -15,9 +15,9 @@ import type {
 } from './types.ts';
 
 export interface CatalogServiceDeps {
-  readonly repo: CatalogRepo;
-  readonly generateId: () => string;
-  readonly now: () => Date;
+  repo: CatalogRepo;
+  generateId: () => string;
+  now: () => Date;
 }
 
 export function createCatalogService({

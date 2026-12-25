@@ -31,11 +31,11 @@ export async function markEventProcessed(
 }
 
 export interface EventDeliveryDeps {
-  readonly pool: DatabasePool;
+  pool: DatabasePool;
   /** Schemas of the contexts that raise events. */
-  readonly schemas: readonly string[];
-  readonly subscriptions: readonly EventSubscription[];
-  readonly onError: (error: unknown) => void;
+  schemas: readonly string[];
+  subscriptions: readonly EventSubscription[];
+  onError: (error: unknown) => void;
 }
 
 export interface EventDelivery {

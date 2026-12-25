@@ -16,8 +16,8 @@ import type {
 } from './types.ts';
 
 export function createExamDefinition(input: {
-  readonly passingScore: number;
-  readonly maxAttempts: number;
+  passingScore: number;
+  maxAttempts: number;
 }): Result<ExamDefinition, InvalidExamDefinition> {
   const { passingScore, maxAttempts } = input;
   if (!Number.isInteger(passingScore) || passingScore < 1 || passingScore > 100) {

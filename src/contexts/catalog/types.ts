@@ -54,36 +54,34 @@ export interface CoursePublished {
 }
 
 export type InvalidExamDefinition = {
-  readonly type: 'InvalidExamDefinition';
-  readonly field: 'passingScore' | 'maxAttempts';
+  type: 'InvalidExamDefinition';
+  field: 'passingScore' | 'maxAttempts';
 };
 
 export type InvalidContent =
-  | { readonly type: 'BlankTitle'; readonly of: 'course' | ModuleId | LessonId }
-  | { readonly type: 'DuplicateId'; readonly id: ModuleId | LessonId };
+  | { type: 'BlankTitle'; of: 'course' | ModuleId | LessonId }
+  | { type: 'DuplicateId'; id: ModuleId | LessonId };
 
 export type PrerequisiteCycle = {
-  readonly type: 'PrerequisiteCycle';
-  readonly path: readonly CourseId[];
+  type: 'PrerequisiteCycle';
+  path: readonly CourseId[];
 };
 
 export type MissingPart =
-  | { readonly part: 'modules' }
-  | { readonly part: 'lessons'; readonly moduleId: ModuleId }
-  | { readonly part: 'exam' };
+  { part: 'modules' } | { part: 'lessons'; moduleId: ModuleId } | { part: 'exam' };
 
-export type NotCourseAuthor = { readonly type: 'NotCourseAuthor' };
+export type NotCourseAuthor = { type: 'NotCourseAuthor' };
 
 export type PublishError =
   | NotCourseAuthor
-  | { readonly type: 'NoDraftToPublish' }
-  | { readonly type: 'IncompleteCourse'; readonly missing: readonly MissingPart[] };
+  | { type: 'NoDraftToPublish' }
+  | { type: 'IncompleteCourse'; missing: readonly MissingPart[] };
 
-export type CourseNotFound = { readonly type: 'CourseNotFound' };
+export type CourseNotFound = { type: 'CourseNotFound' };
 
 export type UnknownPrerequisites = {
-  readonly type: 'UnknownPrerequisites';
-  readonly ids: readonly CourseId[];
+  type: 'UnknownPrerequisites';
+  ids: readonly CourseId[];
 };
 
 export type CreateCourseError =
@@ -97,16 +95,14 @@ export type CatalogError = EditCourseError | PublishCourseError;
 
 /** Modules and lessons without an id are new; the others keep the identity they already have. */
 export interface CourseInput {
-  readonly title: string;
-  readonly modules?: readonly {
-    readonly id?: ModuleId | undefined;
-    readonly title: string;
-    readonly lessons?:
-      | readonly { readonly id?: LessonId | undefined; readonly title: string }[]
-      | undefined;
+  title: string;
+  modules?: readonly {
+    id?: ModuleId | undefined;
+    title: string;
+    lessons?: readonly { id?: LessonId | undefined; title: string }[] | undefined;
   }[];
-  readonly prerequisites?: readonly CourseId[];
-  readonly exam?: { readonly passingScore: number; readonly maxAttempts: number } | null;
+  prerequisites?: readonly CourseId[];
+  exam?: { passingScore: number; maxAttempts: number } | null;
 }
 
 export interface CatalogTransaction {

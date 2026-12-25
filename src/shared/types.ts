@@ -4,8 +4,8 @@ export type Brand<T, Name extends string> = T & { readonly [brand]: Name };
 
 export type UserId = Brand<string, 'UserId'>;
 
-export type Ok<T> = { readonly ok: true; readonly value: T };
-export type Err<E> = { readonly ok: false; readonly error: E };
+export type Ok<T> = { ok: true; value: T };
+export type Err<E> = { ok: false; error: E };
 
 export type Result<T, E> = Ok<T> | Err<E>;
 
@@ -18,12 +18,12 @@ export interface DomainEvent {
 }
 
 export interface ReceivedEvent {
-  readonly id: string;
-  readonly occurredAt: Date;
-  readonly payload: unknown;
+  id: string;
+  occurredAt: Date;
+  payload: unknown;
 }
 
 export interface EventSubscription {
-  readonly type: string;
+  type: string;
   handle(event: ReceivedEvent): Promise<void>;
 }
