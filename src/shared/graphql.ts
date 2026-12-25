@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { GraphQLError } from 'graphql';
 import { createSchema, createYoga } from 'graphql-yoga';
@@ -6,30 +7,28 @@ import { getUserId, type HttpServer } from './server.ts';
 import type { Result, UserId } from './types.ts';
 
 export interface GraphQLContext {
-  readonly userId: UserId | null;
+  userId: UserId | null;
 }
 
 interface ServerContext extends Record<string, unknown> {
-  readonly req: FastifyRequest;
-  readonly reply: FastifyReply;
+  req: FastifyRequest;
+  reply: FastifyReply;
 }
 
-type Resolver = (
-  parent: unknown,
-  args: Record<string, unknown>,
-  context: GraphQLContext,
-) => unknown;
+type SchemaDefinition = Parameters<typeof createSchema<ServerContext & GraphQLContext>>[0];
+
+const rootTypeDefs = readFileSync(new URL('./schema.graphql', import.meta.url), 'utf8');
 
 /** The part of the schema owned by one context. */
 export interface GraphQLModule {
-  readonly typeDefs: string;
-  readonly resolvers: Record<string, Record<string, Resolver>>;
+  typeDefs: string;
+  resolvers: Exclude<SchemaDefinition['resolvers'], readonly unknown[] | undefined>;
 }
 
 export function registerGraphQL(server: HttpServer, modules: readonly GraphQLModule[]): void {
   const yoga = createYoga<ServerContext, GraphQLContext>({
     schema: createSchema<ServerContext & GraphQLContext>({
-      typeDefs: ['type Query', 'type Mutation', ...modules.map((module) => module.typeDefs)],
+      typeDefs: [rootTypeDefs, ...modules.map((module) => module.typeDefs)],
       resolvers: modules.map((module) => module.resolvers),
     }),
     context: ({ req }) => ({ userId: getUserId(req) }),
@@ -66,7 +65,7 @@ export function parseArgs<Schema extends z.ZodType>(
   return parsed.data;
 }
 
-export function valueOrThrow<T>(result: Result<T, { readonly type: string }>): T {
+export function valueOrThrow<T>(result: Result<T, { type: string }>): T {
   if (!result.ok) {
     const { type, ...details } = result.error;
     throw new GraphQLError(type, { extensions: { code: type, ...details } });

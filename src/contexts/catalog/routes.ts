@@ -1,7 +1,8 @@
 import type { FastifyReply } from 'fastify';
 import { getUserId, type HttpServer, requireUserId } from '../../shared/server.ts';
 import type { Result } from '../../shared/types.ts';
-import { courseInputSchema, courseParamsSchema, toCourseResponse } from './schemas.ts';
+import { toCourseResponse } from './graphql.ts';
+import { courseInputSchema, courseParamsSchema } from './schemas.ts';
 import type { CatalogError, CatalogService, CourseState } from './types.ts';
 
 const statusByError: Record<CatalogError['type'], number> = {

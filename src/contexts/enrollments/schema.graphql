@@ -1,0 +1,27 @@
+extend type Query {
+  enrollment(id: ID!): Enrollment
+}
+
+extend type Mutation {
+  enroll(courseId: ID!): Enrollment!
+  completeLesson(id: ID!, lessonId: ID!): Enrollment!
+}
+
+type Enrollment {
+  id: ID!
+  learnerId: ID!
+  courseId: ID!
+  courseVersion: Int!
+  completedAt: String
+  modules: [ModuleProgress!]!
+}
+
+type ModuleProgress {
+  id: ID!
+  lessons: [LessonProgress!]!
+}
+
+type LessonProgress {
+  id: ID!
+  completed: Boolean!
+}

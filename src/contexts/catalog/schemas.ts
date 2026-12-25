@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { idSchema } from '../../shared/schemas.ts';
-import type { CourseId, CourseState, CourseVersion, LessonId, ModuleId } from './types.ts';
+import type { CourseId, LessonId, ModuleId } from './types.ts';
 
 export const courseParamsSchema = z.object({ id: idSchema<CourseId>() });
 
@@ -36,16 +36,3 @@ export const courseInputSchema = z.object({
     .nullish()
     .transform((exam) => exam ?? null),
 });
-
-export function toCourseResponse({ id, authorId, published, draft }: CourseState) {
-  return {
-    id,
-    authorId,
-    published: published && toVersionResponse(published),
-    draft: draft && toVersionResponse(draft),
-  };
-}
-
-function toVersionResponse({ number, publishedAt, content }: CourseVersion) {
-  return { number, publishedAt: publishedAt?.toISOString() ?? null, ...content };
-}

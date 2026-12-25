@@ -1,0 +1,65 @@
+extend type Query {
+  "The published version is visible to everyone, the draft only to the author."
+  course(id: ID!): Course
+}
+
+extend type Mutation {
+  createCourse(input: CourseInput!): Course!
+  editCourse(id: ID!, input: CourseInput!): Course!
+  publishCourse(id: ID!): Course!
+}
+
+type Course {
+  id: ID!
+  authorId: ID!
+  published: CourseVersion
+  draft: CourseVersion
+}
+
+type CourseVersion {
+  number: Int!
+  publishedAt: String
+  title: String!
+  modules: [Module!]!
+  prerequisites: [ID!]!
+  exam: Exam
+}
+
+type Module {
+  id: ID!
+  title: String!
+  lessons: [Lesson!]!
+}
+
+type Lesson {
+  id: ID!
+  title: String!
+}
+
+type Exam {
+  passingScore: Int!
+  maxAttempts: Int!
+}
+
+input CourseInput {
+  title: String!
+  modules: [ModuleInput!]
+  prerequisites: [ID!]
+  exam: ExamInput
+}
+
+input ModuleInput {
+  id: ID
+  title: String!
+  lessons: [LessonInput!]
+}
+
+input LessonInput {
+  id: ID
+  title: String!
+}
+
+input ExamInput {
+  passingScore: Int!
+  maxAttempts: Int!
+}

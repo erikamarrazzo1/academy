@@ -11,6 +11,7 @@
     "start": "node src/app/main.ts",
     "dev": "node --watch src/app/main.ts",
     "migrate": "node database/migrate.ts",
+    "codegen": "graphql-codegen",
     "lint": "biome check .",
     "format": "biome check --write .",
     "typecheck": "tsc",
@@ -29,6 +30,9 @@
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.12",
+    "@graphql-codegen/cli": "^8.0.0",
+    "@graphql-codegen/typescript": "^7.0.2",
+    "@graphql-codegen/typescript-resolvers": "^7.0.1",
     "@testcontainers/postgresql": "^12.2.3",
     "@types/node": "^24.19.5",
     "@types/pg": "^8.23.1",

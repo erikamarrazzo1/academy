@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { idSchema } from '../../shared/schemas.ts';
-import type { CourseId, EnrollmentId, EnrollmentState, LessonId, ModuleId } from './types.ts';
+import type { CourseId, EnrollmentId, LessonId, ModuleId } from './types.ts';
 
 export const enrollSchema = z.object({ courseId: idSchema<CourseId>() });
 
@@ -20,22 +20,3 @@ export const coursePublishedSchema = z
     prerequisites: z.array(idSchema<CourseId>()),
   })
   .transform(({ courseId, ...course }) => ({ id: courseId, ...course }));
-
-export function toEnrollmentResponse(enrollment: EnrollmentState) {
-  const { id, learnerId, courseId, courseVersion, modules, completedAt } = enrollment;
-  const completedLessons = new Set(enrollment.completedLessons);
-  return {
-    id,
-    learnerId,
-    courseId,
-    courseVersion,
-    completedAt: completedAt?.toISOString() ?? null,
-    modules: modules.map((module) => ({
-      id: module.id,
-      lessons: module.lessonIds.map((lessonId) => ({
-        id: lessonId,
-        completed: completedLessons.has(lessonId),
-      })),
-    })),
-  };
-}

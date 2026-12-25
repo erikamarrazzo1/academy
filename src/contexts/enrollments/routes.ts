@@ -1,12 +1,8 @@
 import type { FastifyReply } from 'fastify';
 import { type HttpServer, requireUserId } from '../../shared/server.ts';
 import type { Result } from '../../shared/types.ts';
-import {
-  enrollmentParamsSchema,
-  enrollSchema,
-  lessonParamsSchema,
-  toEnrollmentResponse,
-} from './schemas.ts';
+import { toEnrollmentResponse } from './graphql.ts';
+import { enrollmentParamsSchema, enrollSchema, lessonParamsSchema } from './schemas.ts';
 import type { EnrollmentState, EnrollmentsError, EnrollmentsService } from './types.ts';
 
 const statusByError: Record<EnrollmentsError['type'], number> = {

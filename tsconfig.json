@@ -17,5 +17,5 @@
     "allowImportingTsExtensions": true,
     "skipLibCheck": true
   },
-  "include": ["src", "database", "tests", "vitest.config.ts"]
+  "include": ["src", "database", "tests", "codegen.ts", "vitest.config.ts"]
 }
