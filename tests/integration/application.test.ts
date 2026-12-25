@@ -24,6 +24,7 @@ describe('application', () => {
       '0001_catalog_event_tables.sql',
       '0002_catalog_courses.sql',
       '0003_enrollments.sql',
+      '0004_certification.sql',
     ]);
     expect(await migrate(databaseUrl)).toEqual([]);
 
@@ -39,6 +40,7 @@ describe('application', () => {
       expect(rows.map((row) => row.name)).toEqual([
         'catalog.outbox',
         'catalog.processed_events',
+        'certification.processed_events',
         'enrollments.outbox',
         'enrollments.processed_events',
       ]);

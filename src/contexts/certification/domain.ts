@@ -12,26 +12,16 @@ import type {
 export class Certification {
   readonly learnerId: UserId;
   readonly course: PublishedCourse;
+  readonly courseCompletedAt: Date | null;
   readonly #attempts: ExamAttempt[];
-  #courseCompletedAt: Date | null;
   #certificate: Certificate | null;
 
   private constructor(state: CertificationState) {
     this.learnerId = state.learnerId;
     this.course = state.course;
+    this.courseCompletedAt = state.courseCompletedAt;
     this.#attempts = [...state.attempts];
-    this.#courseCompletedAt = state.courseCompletedAt;
     this.#certificate = state.certificate;
-  }
-
-  static create(learnerId: UserId, course: PublishedCourse): Certification {
-    return new Certification({
-      learnerId,
-      course,
-      courseCompletedAt: null,
-      attempts: [],
-      certificate: null,
-    });
   }
 
   static restore(state: CertificationState): Certification {
@@ -42,14 +32,10 @@ export class Certification {
     return {
       learnerId: this.learnerId,
       course: this.course,
-      courseCompletedAt: this.#courseCompletedAt,
+      courseCompletedAt: this.courseCompletedAt,
       attempts: [...this.#attempts],
       certificate: this.#certificate,
     };
-  }
-
-  completeCourse(completedAt: Date): void {
-    this.#courseCompletedAt ??= completedAt;
   }
 
   /** Issues the certificate, with the given code, if the exam is passed. */
@@ -62,7 +48,7 @@ export class Certification {
     if (!Number.isInteger(score) || score < 0 || score > 100) {
       return err({ type: 'InvalidScore' });
     }
-    if (!this.#courseCompletedAt) {
+    if (!this.courseCompletedAt) {
       return err({ type: 'CourseNotCompleted' });
     }
     if (this.#certificate) {

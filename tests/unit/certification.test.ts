@@ -19,31 +19,32 @@ const course: PublishedCourse = {
   exam: { passingScore: 70, maxAttempts: 2 },
 };
 
-function completed(): Certification {
-  const certification = Certification.create(learnerId, course);
-  certification.completeCourse(now);
-  return certification;
-}
+const start = ({ exam = course.exam, courseCompletedAt = now as Date | null } = {}) =>
+  Certification.restore({
+    learnerId,
+    course: { ...course, exam },
+    courseCompletedAt,
+    attempts: [],
+    certificate: null,
+  });
 
 const takeExam = (certification: Certification, score: number, code = 'code', at = now) =>
   certification.takeExam(score, code as VerificationCode, at);
 
 describe('Certification', () => {
   it('allows the exam only after the course is completed', () => {
-    const certification = Certification.create(learnerId, course);
+    const certification = start({ courseCompletedAt: null });
 
     expect(takeExam(certification, 100)).toEqual({
       ok: false,
       error: { type: 'CourseNotCompleted' },
     });
     expect(certification.state).toMatchObject({ attempts: [], certificate: null });
-
-    certification.completeCourse(now);
-    expect(takeExam(certification, 100).ok).toBe(true);
+    expect(takeExam(start(), 100).ok).toBe(true);
   });
 
   it('issues the certificate when the score reaches the passing score', () => {
-    const certification = completed();
+    const certification = start();
 
     expect(takeExam(certification, 69)).toMatchObject({ value: { number: 1, passed: false } });
     expect(certification.state.certificate).toBeNull();
@@ -63,7 +64,7 @@ describe('Certification', () => {
   });
 
   it('rejects more attempts than allowed', () => {
-    const certification = completed();
+    const certification = start();
     takeExam(certification, 0);
     takeExam(certification, 0);
 
@@ -75,11 +76,10 @@ describe('Certification', () => {
   });
 
   it('never changes the certificate once issued', () => {
-    const certification = completed();
+    const certification = start();
     takeExam(certification, 80);
     const restored = Certification.restore(certification.state);
 
-    restored.completeCourse(later);
     expect(takeExam(restored, 100, 'another code', later)).toEqual({
       ok: false,
       error: { type: 'ExamAlreadyPassed' },
@@ -89,50 +89,38 @@ describe('Certification', () => {
   });
 
   it.each([-1, 101, 70.5, Number.NaN])('rejects the score %d without using an attempt', (score) => {
-    const certification = completed();
+    const certification = start();
 
     expect(takeExam(certification, score)).toEqual({ ok: false, error: { type: 'InvalidScore' } });
     expect(certification.state.attempts).toEqual([]);
   });
 
-  it('keeps its invariants for any sequence of completions and attempts', () => {
+  it('keeps its invariants for any sequence of scores', () => {
     const exam = fc.record({
       passingScore: fc.integer({ min: 1, max: 100 }),
       maxAttempts: fc.integer({ min: 1, max: 5 }),
     });
-    const steps = fc.array(
-      fc.oneof(fc.constant('complete' as const), fc.integer({ min: 0, max: 100 })),
-      { maxLength: 15 },
-    );
+    const scores = fc.array(fc.integer({ min: 0, max: 100 }), { maxLength: 10 });
+    const courseCompletedAt = fc.constantFrom(now, null);
 
     fc.assert(
-      fc.property(exam, steps, (exam, steps) => {
-        const certification = Certification.create(learnerId, { ...course, exam });
+      fc.property(exam, scores, courseCompletedAt, (exam, scores, courseCompletedAt) => {
+        const certification = start({ exam, courseCompletedAt });
         const codes = new Set<VerificationCode>();
-
-        for (const [index, step] of steps.entries()) {
-          if (step === 'complete') {
-            certification.completeCourse(now);
-          } else {
-            takeExam(certification, step, `code-${index}`);
-          }
+        for (const [index, score] of scores.entries()) {
+          takeExam(certification, score, `code-${index}`);
           const { certificate } = certification.state;
           if (certificate) {
             codes.add(certificate.verificationCode);
           }
         }
 
-        const firstCompletion = steps.indexOf('complete');
-        const scores =
-          firstCompletion === -1
-            ? []
-            : steps.slice(firstCompletion).filter((step) => step !== 'complete');
-        const allowed = scores.slice(0, exam.maxAttempts);
+        const allowed = courseCompletedAt ? scores.slice(0, exam.maxAttempts) : [];
         const passedAt = allowed.findIndex((score) => score >= exam.passingScore);
         const taken = passedAt === -1 ? allowed : allowed.slice(0, passedAt + 1);
 
         expect(certification.state.attempts.map(({ score }) => score)).toEqual(taken);
-        expect(codes.size).toBe(passedAt === -1 ? 0 : 1);
+        expect([...codes]).toEqual(passedAt === -1 ? [] : [`code-${passedAt}`]);
       }),
       { numRuns: 300 },
     );

@@ -1,4 +1,5 @@
 import { createCatalogModule } from '../contexts/catalog/index.ts';
+import { createCertificationModule } from '../contexts/certification/index.ts';
 import { createEnrollmentsModule } from '../contexts/enrollments/index.ts';
 import { createDatabasePool, isDatabaseReachable } from '../shared/database.ts';
 import { createEventDelivery, type EventDelivery } from '../shared/events.ts';
@@ -25,11 +26,12 @@ export function createApplication({
 
   const catalog = createCatalogModule({ pool });
   const enrollments = createEnrollmentsModule({ pool });
+  const certification = createCertificationModule({ pool });
 
   const events = createEventDelivery({
     pool,
     schemas: ['catalog', 'enrollments'],
-    subscriptions: [...enrollments.subscriptions],
+    subscriptions: [...enrollments.subscriptions, ...certification.subscriptions],
     onError: (error) => http.log.error(error, 'Event delivery failed'),
   });
 
