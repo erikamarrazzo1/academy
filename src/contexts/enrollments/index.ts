@@ -1,6 +1,8 @@
 import type { DatabasePool } from '../../shared/database.ts';
 import type { EventSubscription } from '../../shared/types.ts';
+import { createEnrollmentsGraphQL } from './graphql.ts';
 import { createEnrollmentsRepo } from './repo.ts';
+import { createEnrollmentsRoutes } from './routes.ts';
 import { coursePublishedSchema } from './schemas.ts';
 import { createEnrollmentsService } from './service.ts';
 
@@ -19,5 +21,10 @@ export function createEnrollmentsModule({ pool }: { readonly pool: DatabasePool 
         service.recordPublishedCourse(id, coursePublishedSchema.parse(payload)),
     },
   ];
-  return { service, subscriptions };
+  return {
+    service,
+    subscriptions,
+    routes: createEnrollmentsRoutes(service),
+    graphql: createEnrollmentsGraphQL(service),
+  };
 }

@@ -34,7 +34,8 @@ export function createApplication({
   });
 
   http.register(catalog.routes);
-  registerGraphQL(http, [catalog.graphql]);
+  http.register(enrollments.routes);
+  registerGraphQL(http, [catalog.graphql, enrollments.graphql]);
 
   return {
     http,

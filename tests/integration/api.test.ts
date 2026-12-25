@@ -5,6 +5,7 @@ import { migrate } from '../../database/migrate.ts';
 import { type Application, createApplication } from '../../src/app/app.ts';
 
 const author = randomUUID();
+const learner = randomUUID();
 const stranger = randomUUID();
 
 const courseInput = (overrides: object = {}) => ({
@@ -191,6 +192,169 @@ describe('API', () => {
       });
       expect(await graphql(publishCourse, { id: 'not-a-uuid' })).toMatchObject({
         errors: [{ extensions: { code: 'InvalidRequest', issues: [{ path: ['id'] }] } }],
+      });
+    });
+  });
+
+  /** Publishes a course with one lesson in each of its two modules. */
+  async function publishCourse(prerequisites: string[] = []) {
+    const body = courseInput({
+      modules: [
+        { title: 'Strategic design', lessons: [{ title: 'Bounded contexts' }] },
+        { title: 'Tactical design', lessons: [{ title: 'Aggregates' }] },
+      ],
+      prerequisites,
+    });
+    const { id } = (await rest('POST', '/courses', { body })).body;
+    const { published } = (await rest('POST', `/courses/${id}/publish`)).body;
+    await app.events.deliverPending();
+    const [first, second] = published.modules;
+    return {
+      id,
+      modules: [first.id, second.id],
+      lessons: [first.lessons[0].id, second.lessons[0].id],
+    };
+  }
+
+  describe('UC2 over REST', () => {
+    const enroll = (courseId: string, userId: string | null = learner) =>
+      rest('POST', '/enrollments', { userId, body: { courseId } });
+
+    const complete = (enrollmentId: string, lessonId: string, userId = learner) =>
+      rest('POST', `/enrollments/${enrollmentId}/lessons/${lessonId}/complete`, { userId });
+
+    it('enrolls and completes the modules in order', async () => {
+      const course = await publishCourse();
+      const [first, second] = course.lessons;
+
+      const enrolled = await enroll(course.id);
+      expect(enrolled).toEqual({
+        status: 201,
+        body: {
+          id: expect.any(String),
+          learnerId: learner,
+          courseId: course.id,
+          courseVersion: 1,
+          completedAt: null,
+          modules: [
+            { id: course.modules[0], lessons: [{ id: first, completed: false }] },
+            { id: course.modules[1], lessons: [{ id: second, completed: false }] },
+          ],
+        },
+      });
+      const { id } = enrolled.body;
+
+      expect(await complete(id, second)).toEqual({
+        status: 409,
+        body: { error: { type: 'ModuleLocked', blockedBy: course.modules[0] } },
+      });
+      expect(await complete(id, first)).toMatchObject({
+        status: 200,
+        body: {
+          completedAt: null,
+          modules: [{ lessons: [{ completed: true }] }, { lessons: [{ completed: false }] }],
+        },
+      });
+      const completed = await complete(id, second);
+      expect(completed).toMatchObject({
+        status: 200,
+        body: { completedAt: expect.any(String) },
+      });
+      expect(await complete(id, second)).toEqual(completed);
+      expect(await rest('GET', `/enrollments/${id}`, { userId: learner })).toEqual(completed);
+    });
+
+    it('requires completed prerequisites and allows one enrollment per version', async () => {
+      const basics = await publishCourse();
+      const advanced = await publishCourse([basics.id]);
+
+      expect(await enroll(advanced.id)).toEqual({
+        status: 409,
+        body: { error: { type: 'PrerequisitesNotCompleted', missing: [basics.id] } },
+      });
+
+      const { id } = (await enroll(basics.id)).body;
+      for (const lesson of basics.lessons) {
+        await complete(id, lesson);
+      }
+      expect((await enroll(advanced.id)).status).toBe(201);
+      expect(await enroll(advanced.id)).toEqual({
+        status: 409,
+        body: { error: { type: 'AlreadyEnrolled' } },
+      });
+    });
+
+    it('shows an enrollment only to its learner', async () => {
+      const course = await publishCourse();
+      const { id } = (await enroll(course.id)).body;
+
+      expect((await rest('GET', `/enrollments/${id}`, { userId: stranger })).status).toBe(404);
+      expect((await rest('GET', `/enrollments/${id}`, { userId: null })).status).toBe(401);
+      expect((await complete(id, course.lessons[0], stranger)).status).toBe(404);
+    });
+
+    it('rejects unknown courses and lessons, missing users and malformed ids', async () => {
+      const course = await publishCourse();
+      const { id } = (await enroll(course.id)).body;
+
+      expect((await enroll(randomUUID())).body.error.type).toBe('CourseNotFound');
+      expect((await complete(id, randomUUID())).body.error.type).toBe('LessonNotFound');
+      expect((await enroll(course.id, null)).status).toBe(401);
+      expect((await enroll('not-a-uuid')).status).toBe(400);
+    });
+  });
+
+  describe('UC2 over GraphQL', () => {
+    const fields = `{
+      id courseId courseVersion completedAt modules { id lessons { id completed } }
+    }`;
+    const enroll = `mutation ($courseId: ID!) { enroll(courseId: $courseId) ${fields} }`;
+    const completeLesson = `mutation ($id: ID!, $lessonId: ID!) {
+      completeLesson(id: $id, lessonId: $lessonId) ${fields}
+    }`;
+    const enrollment = `query ($id: ID!) { enrollment(id: $id) ${fields} }`;
+
+    it('enrolls and completes a course, visible only to its learner', async () => {
+      const course = await publishCourse();
+      const enrolled = await graphql(enroll, { courseId: course.id }, learner);
+      expect(enrolled).toMatchObject({
+        data: { enroll: { courseId: course.id, courseVersion: 1, completedAt: null } },
+      });
+      const { id } = enrolled.data.enroll;
+
+      await graphql(completeLesson, { id, lessonId: course.lessons[0] }, learner);
+      const completed = await graphql(completeLesson, { id, lessonId: course.lessons[1] }, learner);
+      expect(completed).toMatchObject({
+        data: {
+          completeLesson: {
+            completedAt: expect.any(String),
+            modules: [{ lessons: [{ completed: true }] }, { lessons: [{ completed: true }] }],
+          },
+        },
+      });
+
+      expect(await graphql(enrollment, { id }, learner)).toEqual({
+        data: { enrollment: completed.data.completeLesson },
+      });
+      expect(await graphql(enrollment, { id }, stranger)).toEqual({ data: { enrollment: null } });
+    });
+
+    it('reports domain errors with their code and details', async () => {
+      const basics = await publishCourse();
+      const advanced = await publishCourse([basics.id]);
+
+      expect(await graphql(enroll, { courseId: advanced.id }, learner)).toMatchObject({
+        errors: [{ extensions: { code: 'PrerequisitesNotCompleted', missing: [basics.id] } }],
+      });
+
+      const { id } = (await graphql(enroll, { courseId: basics.id }, learner)).data.enroll;
+      expect(
+        await graphql(completeLesson, { id, lessonId: basics.lessons[1] }, learner),
+      ).toMatchObject({
+        errors: [{ extensions: { code: 'ModuleLocked', blockedBy: basics.modules[0] } }],
+      });
+      expect(await graphql(enroll, { courseId: basics.id }, null)).toMatchObject({
+        errors: [{ extensions: { code: 'MissingUser' } }],
       });
     });
   });
