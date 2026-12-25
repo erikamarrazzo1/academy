@@ -172,6 +172,8 @@ npm test
 
 `npm run codegen` regenerates the resolver types after a change to a `.graphql` file.
 
+AI coding agents find their instructions in [AGENTS.md](AGENTS.md): commands, domain vocabulary, invariants and conventions.
+
 ## Testing
 
 - **Unit tests** cover the aggregates, with no mocks and no database.
