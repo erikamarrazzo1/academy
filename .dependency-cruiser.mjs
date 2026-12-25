@@ -58,7 +58,7 @@ export default {
       severity: 'error',
       from: {
         pathNot: [
-          '^src/shared/(config|database|graphql|schemas|server)\\.ts$',
+          '^src/shared/(config|database|events|graphql|schemas|server)\\.ts$',
           '^src/contexts/[^/]+/(graphql|repo|routes|schemas)\\.ts$',
         ],
       },

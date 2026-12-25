@@ -1,6 +1,6 @@
-import { randomUUID } from 'node:crypto';
 import { Kysely, PostgresDialect, sql, type Transaction } from 'kysely';
 import type { DatabasePool } from '../../shared/database.ts';
+import { saveEvents } from '../../shared/events.ts';
 import type { UserId } from '../../shared/types.ts';
 import type {
   CatalogRepo,
@@ -20,7 +20,6 @@ interface CatalogDatabase {
     published_at: Date | null;
   };
   course_prerequisites: { course_id: CourseId; version: number; prerequisite_id: CourseId };
-  outbox: { event_id: string; type: string; payload: object; occurred_at: Date };
 }
 
 export function createCatalogRepo(pool: DatabasePool): CatalogRepo {
@@ -90,12 +89,7 @@ function createTransaction(trx: Transaction<CatalogDatabase>): CatalogTransactio
         }
       }
 
-      for (const { type, occurredAt, ...payload } of events) {
-        await trx
-          .insertInto('outbox')
-          .values({ event_id: randomUUID(), type, payload, occurred_at: occurredAt })
-          .execute();
-      }
+      await saveEvents(trx, 'catalog', events);
     },
   };
 }

@@ -11,3 +11,19 @@ export type Result<T, E> = Ok<T> | Err<E>;
 
 export const ok = <T>(value: T): Ok<T> => ({ ok: true, value });
 export const err = <E>(error: E): Err<E> => ({ ok: false, error });
+
+export interface DomainEvent {
+  readonly type: string;
+  readonly occurredAt: Date;
+}
+
+export interface ReceivedEvent {
+  readonly id: string;
+  readonly occurredAt: Date;
+  readonly payload: unknown;
+}
+
+export interface EventSubscription {
+  readonly type: string;
+  handle(event: ReceivedEvent): Promise<void>;
+}

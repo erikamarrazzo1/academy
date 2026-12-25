@@ -14,3 +14,4 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
 }
 
 await app.http.listen({ host: config.host, port: config.port });
+app.events.start(1_000);

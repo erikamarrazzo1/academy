@@ -18,11 +18,12 @@ describe('application', () => {
     await postgres?.stop();
   });
 
-  it('creates the catalog schema, and migrating again changes nothing', async () => {
+  it('creates a schema for each context, and migrating again changes nothing', async () => {
     const databaseUrl = postgres.getConnectionUri();
     expect(await migrate(databaseUrl)).toEqual([
       '0001_catalog_event_tables.sql',
       '0002_catalog_courses.sql',
+      '0003_enrollments.sql',
     ]);
     expect(await migrate(databaseUrl)).toEqual([]);
 
@@ -35,7 +36,12 @@ describe('application', () => {
          where table_name in ('outbox', 'processed_events')
          order by name`,
       );
-      expect(rows.map((row) => row.name)).toEqual(['catalog.outbox', 'catalog.processed_events']);
+      expect(rows.map((row) => row.name)).toEqual([
+        'catalog.outbox',
+        'catalog.processed_events',
+        'enrollments.outbox',
+        'enrollments.processed_events',
+      ]);
     } finally {
       await client.end();
     }

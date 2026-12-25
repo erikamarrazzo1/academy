@@ -1,4 +1,4 @@
-import type { Brand, UserId } from '../../shared/types.ts';
+import type { Brand, Result, UserId } from '../../shared/types.ts';
 
 export type EnrollmentId = Brand<string, 'EnrollmentId'>;
 export type CourseId = Brand<string, 'CourseId'>;
@@ -44,3 +44,43 @@ export type PrerequisitesNotCompleted = {
 export type CompleteLessonError =
   | { readonly type: 'LessonNotFound' }
   | { readonly type: 'ModuleLocked'; readonly blockedBy: ModuleId };
+
+export type EnrollError =
+  | { readonly type: 'CourseNotFound' }
+  | { readonly type: 'AlreadyEnrolled' }
+  | PrerequisitesNotCompleted;
+
+export type EnrollmentNotFound = { readonly type: 'EnrollmentNotFound' };
+
+export type EnrollmentsError = EnrollError | EnrollmentNotFound | CompleteLessonError;
+
+export interface EnrollmentsTransaction {
+  markEventProcessed(eventId: string): Promise<boolean>;
+  savePublishedCourse(course: PublishedCourse): Promise<void>;
+  findLatestCourse(id: CourseId): Promise<PublishedCourse | null>;
+  findCompletedCourses(learnerId: UserId): Promise<ReadonlySet<CourseId>>;
+  /** Returns false if the learner is already enrolled in this course version. */
+  insertEnrollment(enrollment: EnrollmentState): Promise<boolean>;
+  findEnrollmentForUpdate(learnerId: UserId, id: EnrollmentId): Promise<EnrollmentState | null>;
+  saveProgress(enrollment: EnrollmentState, events: readonly CourseCompleted[]): Promise<void>;
+}
+
+export interface EnrollmentsRepo {
+  findEnrollment(learnerId: UserId, id: EnrollmentId): Promise<EnrollmentState | null>;
+  transaction<T>(work: (tx: EnrollmentsTransaction) => Promise<T>): Promise<T>;
+}
+
+export interface EnrollmentsService {
+  recordPublishedCourse(eventId: string, course: PublishedCourse): Promise<void>;
+  /** Enrolls in the latest published version of the course. */
+  enroll(learnerId: UserId, courseId: CourseId): Promise<Result<EnrollmentState, EnrollError>>;
+  getEnrollment(
+    learnerId: UserId,
+    id: EnrollmentId,
+  ): Promise<Result<EnrollmentState, EnrollmentNotFound>>;
+  completeLesson(
+    learnerId: UserId,
+    id: EnrollmentId,
+    lessonId: LessonId,
+  ): Promise<Result<EnrollmentState, EnrollmentNotFound | CompleteLessonError>>;
+}

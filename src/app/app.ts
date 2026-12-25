@@ -1,5 +1,7 @@
 import { createCatalogModule } from '../contexts/catalog/index.ts';
+import { createEnrollmentsModule } from '../contexts/enrollments/index.ts';
 import { createDatabasePool, isDatabaseReachable } from '../shared/database.ts';
+import { createEventDelivery, type EventDelivery } from '../shared/events.ts';
 import { registerGraphQL } from '../shared/graphql.ts';
 import { createHttpServer, type HttpServer } from '../shared/server.ts';
 
@@ -10,6 +12,7 @@ export interface ApplicationOptions {
 
 export interface Application {
   readonly http: HttpServer;
+  readonly events: EventDelivery;
   close(): Promise<void>;
 }
 
@@ -21,14 +24,24 @@ export function createApplication({
   const http = createHttpServer({ isReady: () => isDatabaseReachable(pool), logger });
 
   const catalog = createCatalogModule({ pool });
+  const enrollments = createEnrollmentsModule({ pool });
+
+  const events = createEventDelivery({
+    pool,
+    schemas: ['catalog', 'enrollments'],
+    subscriptions: [...enrollments.subscriptions],
+    onError: (error) => http.log.error(error, 'Event delivery failed'),
+  });
 
   http.register(catalog.routes);
   registerGraphQL(http, [catalog.graphql]);
 
   return {
     http,
+    events,
     async close() {
       await http.close();
+      await events.stop();
       await pool.end();
     },
   };
