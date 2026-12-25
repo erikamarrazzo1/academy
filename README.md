@@ -202,6 +202,4 @@ The exam is simplified: the teacher sends a score from 0 to 100, because questio
 - **New consumers.** A new context misses the events delivered before it existed. I would track delivery per consumer and support replay.
 - **Outbox growth.** Delete or archive delivered events and old processed ids.
 - **Observability.** Add traces that follow an event from one context to the next, and metrics on outbox lag and handler failures.
-- **Moving a context to its own service.** Contexts run in one process today. If one had to scale or be released on its own, I would start with `certification`, because no other context depends on it. It would take its schema and API with it, and receive events through a message broker instead of the in-process delivery.
-- **Event contracts.** Once contexts deploy separately, events need explicit versions and compatibility checks.
 - **Continuous integration.** Run lint, type-check, architecture rules and tests on every push.
