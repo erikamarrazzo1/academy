@@ -1,5 +1,5 @@
 import type { FastifyReply } from 'fastify';
-import { type HttpServer, requireUserId } from '../../shared/server.ts';
+import { bearerAuth, type HttpServer, requireUserId } from '../../shared/server.ts';
 import type { Result } from '../../shared/types.ts';
 import { toEnrollmentResponse } from './graphql.ts';
 import { enrollmentParamsSchema, enrollSchema, lessonParamsSchema } from './schemas.ts';
@@ -16,23 +16,56 @@ const statusByError: Record<EnrollmentsError['type'], number> = {
 
 export function createEnrollmentsRoutes(service: EnrollmentsService) {
   return async (server: HttpServer): Promise<void> => {
-    server.post('/enrollments', async (request, reply) => {
-      const userId = requireUserId(request);
-      const { courseId } = enrollSchema.parse(request.body);
-      return send(reply, await service.enroll(userId, courseId), 201);
-    });
+    server.post(
+      '/enrollments',
+      {
+        schema: {
+          tags: ['enrollments'],
+          summary: 'Enroll in a course',
+          security: bearerAuth,
+          body: enrollSchema,
+        },
+      },
+      async (request, reply) => {
+        const userId = requireUserId(request);
+        const { courseId } = request.body;
+        return send(reply, await service.enroll(userId, courseId), 201);
+      },
+    );
 
-    server.get('/enrollments/:id', async (request, reply) => {
-      const userId = requireUserId(request);
-      const { id } = enrollmentParamsSchema.parse(request.params);
-      return send(reply, await service.getEnrollment(userId, id));
-    });
+    server.get(
+      '/enrollments/:id',
+      {
+        schema: {
+          tags: ['enrollments'],
+          summary: 'Get an enrollment',
+          security: bearerAuth,
+          params: enrollmentParamsSchema,
+        },
+      },
+      async (request, reply) => {
+        const userId = requireUserId(request);
+        const { id } = request.params;
+        return send(reply, await service.getEnrollment(userId, id));
+      },
+    );
 
-    server.post('/enrollments/:id/lessons/:lessonId/complete', async (request, reply) => {
-      const userId = requireUserId(request);
-      const { id, lessonId } = lessonParamsSchema.parse(request.params);
-      return send(reply, await service.completeLesson(userId, id, lessonId));
-    });
+    server.post(
+      '/enrollments/:id/lessons/:lessonId/complete',
+      {
+        schema: {
+          tags: ['enrollments'],
+          summary: 'Complete a lesson',
+          security: bearerAuth,
+          params: lessonParamsSchema,
+        },
+      },
+      async (request, reply) => {
+        const userId = requireUserId(request);
+        const { id, lessonId } = request.params;
+        return send(reply, await service.completeLesson(userId, id, lessonId));
+      },
+    );
   };
 }
 

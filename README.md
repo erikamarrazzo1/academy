@@ -14,71 +14,46 @@ Authors create courses and publish them in versions, so an edit never affects le
 🔎 **Kysely**\
 ✅ **Zod** 4\
 🔑 **jose** (JWT)\
+📖 **Swagger UI**\
 🧪 **Vitest**, **fast-check** and **Testcontainers**\
 📐 **dependency-cruiser**\
 🐳 **Docker Compose**
 
 ## Quick start
 
-You need Docker, `curl` and `jq`.
+You only need Docker.
 
 ```bash
-docker compose up --build --wait api
+git clone https://github.com/erikamarrazzo1/academy.git
+cd academy
+docker compose up -d --build --wait api
 ```
 
-The REST API is on `http://localhost:3000`, GraphiQL on `http://localhost:3000/graphql`.
+Then try the API from the browser:
 
-The start-up creates three test users, all with the password `academy-demo`: `author@academy.test`, `learner@academy.test` and `other-learner@academy.test`.
+- REST, with Swagger UI: http://localhost:3000/docs
+- GraphQL, with GraphiQL: http://localhost:3000/graphql
 
-Log in with HTTP Basic authentication to get an access token, valid for one hour:
+The start-up creates three test users, all with the password `academy-demo`:
 
-```bash
-API=http://localhost:3000
-AUTHOR=$(curl -s -X POST -u author@academy.test:academy-demo $API/login | jq -r .accessToken)
-LEARNER=$(curl -s -X POST -u learner@academy.test:academy-demo $API/login | jq -r .accessToken)
-```
+- `author@academy.test`
+- `learner@academy.test`
+- `other-learner@academy.test`
 
-Create and publish a course as the author:
+### A complete tour in Swagger UI
 
-```bash
-COURSE=$(curl -s $API/courses -H "authorization: Bearer $AUTHOR" -H 'content-type: application/json' -d '{
-  "title": "Domain-Driven Design",
-  "modules": [{ "title": "Strategic design", "lessons": [{ "title": "Bounded contexts" }] }],
-  "exam": { "passingScore": 70, "maxAttempts": 3 }
-}' | jq -r .id)
+To log in, click **Authorize**, enter email and password under `basicAuth`, and run `POST /login`. Then click **Authorize** again and paste the `accessToken` under `bearerAuth`. It is valid for one hour.
 
-LESSON=$(curl -s -X POST $API/courses/$COURSE/publish -H "authorization: Bearer $AUTHOR" \
-  | jq -r '.published.modules[0].lessons[0].id')
-```
+1. Log in as `author@academy.test`.
+2. Run `POST /courses` with the example body, and copy the `id` of the course.
+3. Run `POST /courses/{id}/publish`, and copy the `id` of the lesson.
+4. Log in as `learner@academy.test`, replacing the previous token.
+5. Run `POST /enrollments` with the course `id`, and copy the `id` of the enrollment. Events reach the other contexts in about a second, so a course just published may not be found at the first try.
+6. Run `POST /enrollments/{id}/lessons/{lessonId}/complete`. The course is now completed.
+7. Run `POST /certifications/{courseId}/{courseVersion}/attempts` with version `1` and the example score, and copy the `verificationCode`.
+8. Run `GET /certificates/{verificationCode}`. It needs no token: anyone can verify a certificate.
 
-Contexts talk through events delivered every second, so wait a moment before enrolling as the learner:
-
-```bash
-sleep 2
-ENROLLMENT=$(curl -s $API/enrollments -H "authorization: Bearer $LEARNER" -H 'content-type: application/json' \
-  -d "{ \"courseId\": \"$COURSE\" }" | jq -r .id)
-
-curl -s -X POST $API/enrollments/$ENROLLMENT/lessons/$LESSON/complete -H "authorization: Bearer $LEARNER" | jq
-```
-
-Take the exam, then verify the certificate without a token:
-
-```bash
-sleep 2
-CODE=$(curl -s $API/certifications/$COURSE/1/attempts -H "authorization: Bearer $LEARNER" \
-  -H 'content-type: application/json' -d '{ "score": 85 }' | jq -r .certificate.verificationCode)
-
-curl -s $API/certificates/$CODE | jq
-```
-
-The same verification over GraphQL:
-
-```bash
-curl -s $API/graphql -H 'content-type: application/json' \
-  -d "{ \"query\": \"{ certificate(verificationCode: \\\"$CODE\\\") { courseTitle issuedAt } }\" }" | jq
-```
-
-`docker compose down` stops everything, and `docker compose down -v` also deletes the data.
+`docker compose down` stops everything. Add `-v` to delete the data too.
 
 ## Architecture
 
@@ -136,7 +111,7 @@ flowchart LR
 | `service.ts`                                | Use cases and transaction boundaries                               |
 | `repo.ts`                                   | PostgreSQL persistence                                             |
 | `routes.ts`, `graphql.ts`, `schema.graphql` | REST and GraphQL over the same service                             |
-| `schemas.ts`                                | Zod validation of requests and incoming events                     |
+| `schemas.ts`                                | Zod schemas: they validate input and generate the OpenAPI docs     |
 | `security.ts`                               | Password hashing and tokens, only in `identity`                    |
 | `index.ts`                                  | Public API of the context: a factory that wires it                 |
 

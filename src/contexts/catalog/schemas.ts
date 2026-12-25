@@ -21,18 +21,27 @@ const moduleSchema = z.object({
     .transform((lessons) => lessons ?? []),
 });
 
-export const courseInputSchema = z.object({
-  title: z.string(),
-  modules: z
-    .array(moduleSchema)
-    .nullish()
-    .transform((modules) => modules ?? []),
-  prerequisites: z
-    .array(idSchema<CourseId>())
-    .nullish()
-    .transform((prerequisites) => prerequisites ?? []),
-  exam: z
-    .object({ passingScore: z.number(), maxAttempts: z.number() })
-    .nullish()
-    .transform((exam) => exam ?? null),
-});
+export const courseInputSchema = z
+  .object({
+    title: z.string(),
+    modules: z
+      .array(moduleSchema)
+      .nullish()
+      .transform((modules) => modules ?? []),
+    prerequisites: z
+      .array(idSchema<CourseId>())
+      .nullish()
+      .transform((prerequisites) => prerequisites ?? []),
+    exam: z
+      .object({ passingScore: z.number(), maxAttempts: z.number() })
+      .nullish()
+      .transform((exam) => exam ?? null),
+  })
+  .meta({
+    example: {
+      title: 'Domain-Driven Design',
+      modules: [{ title: 'Strategic design', lessons: [{ title: 'Bounded contexts' }] }],
+      prerequisites: [],
+      exam: { passingScore: 70, maxAttempts: 3 },
+    },
+  });

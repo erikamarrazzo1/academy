@@ -1,24 +1,28 @@
-import type { HttpServer } from '../../shared/server.ts';
+import { basicAuth, type HttpServer } from '../../shared/server.ts';
 import { credentialsSchema } from './schemas.ts';
 import type { IdentityService } from './types.ts';
 
 export function createIdentityRoutes(service: IdentityService) {
   return async (server: HttpServer): Promise<void> => {
-    server.post('/login', async (request, reply) => {
-      const credentials = parseBasicAuth(request.headers.authorization);
-      const token = credentials && (await service.login(credentials.email, credentials.password));
-      if (!token?.ok) {
-        return reply
-          .code(401)
-          .header('www-authenticate', 'Basic realm="academy"')
-          .send({ error: { type: 'InvalidCredentials' } });
-      }
-      return reply.header('cache-control', 'no-store').send({
-        accessToken: token.value.value,
-        tokenType: 'Bearer',
-        expiresIn: token.value.expiresInSeconds,
-      });
-    });
+    server.post(
+      '/login',
+      { schema: { tags: ['identity'], summary: 'Get an access token', security: basicAuth } },
+      async (request, reply) => {
+        const credentials = parseBasicAuth(request.headers.authorization);
+        const token = credentials && (await service.login(credentials.email, credentials.password));
+        if (!token?.ok) {
+          return reply
+            .code(401)
+            .header('www-authenticate', 'Basic realm="academy"')
+            .send({ error: { type: 'InvalidCredentials' } });
+        }
+        return reply.header('cache-control', 'no-store').send({
+          accessToken: token.value.value,
+          tokenType: 'Bearer',
+          expiresIn: token.value.expiresInSeconds,
+        });
+      },
+    );
   };
 }
 

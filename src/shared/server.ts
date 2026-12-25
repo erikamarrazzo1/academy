@@ -1,5 +1,16 @@
-import Fastify, { type FastifyError, type FastifyInstance, type FastifyRequest } from 'fastify';
-import { ZodError } from 'zod';
+import swagger from '@fastify/swagger';
+import swaggerUi from '@fastify/swagger-ui';
+import Fastify, {
+  type FastifyBaseLogger,
+  type FastifyError,
+  type FastifyInstance,
+  type FastifyRequest,
+  type RawReplyDefaultExpression,
+  type RawRequestDefaultExpression,
+  type RawServerDefault,
+} from 'fastify';
+import { jsonSchemaTransform, type ZodTypeProvider } from 'fastify-type-provider-zod';
+import { ZodError, type ZodType } from 'zod';
 import type { UserId } from './types.ts';
 
 declare module 'fastify' {
@@ -8,7 +19,16 @@ declare module 'fastify' {
   }
 }
 
-export type HttpServer = FastifyInstance;
+export type HttpServer = FastifyInstance<
+  RawServerDefault,
+  RawRequestDefaultExpression,
+  RawReplyDefaultExpression,
+  FastifyBaseLogger,
+  ZodTypeProvider
+>;
+
+export const bearerAuth = [{ bearerAuth: [] }];
+export const basicAuth = [{ basicAuth: [] }];
 
 export interface HttpServerDeps {
   isReady: () => Promise<boolean>;
@@ -35,7 +55,26 @@ export function requireUserId({ userId }: FastifyRequest): UserId {
 }
 
 export function createHttpServer({ isReady, authenticate, logger }: HttpServerDeps): HttpServer {
-  const server = Fastify({ logger });
+  const server = Fastify({ logger }).withTypeProvider<ZodTypeProvider>();
+
+  server.setValidatorCompiler<ZodType>(({ schema }) => (data) => {
+    const parsed = schema.safeParse(data);
+    return parsed.success ? { value: parsed.data } : { error: parsed.error };
+  });
+
+  server.register(swagger, {
+    openapi: {
+      info: { title: 'academy', version: '1.0.0' },
+      components: {
+        securitySchemes: {
+          basicAuth: { type: 'http', scheme: 'basic' },
+          bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
+        },
+      },
+    },
+    transform: jsonSchemaTransform,
+  });
+  server.register(swaggerUi, { routePrefix: '/docs' });
 
   server.decorateRequest('userId', null);
   server.addHook('onRequest', async (request) => {

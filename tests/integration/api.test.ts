@@ -67,6 +67,23 @@ describe('API', () => {
     return response.json();
   }
 
+  it('documents the REST API', async () => {
+    const { status, body } = await rest('GET', '/docs/json', { userId: null });
+    expect(status).toBe(200);
+    expect(Object.keys(body.paths)).toEqual([
+      '/login',
+      '/courses',
+      '/courses/{id}',
+      '/courses/{id}/publish',
+      '/enrollments',
+      '/enrollments/{id}',
+      '/enrollments/{id}/lessons/{lessonId}/complete',
+      '/certifications/{courseId}/{courseVersion}',
+      '/certifications/{courseId}/{courseVersion}/attempts',
+      '/certificates/{verificationCode}',
+    ]);
+  });
+
   describe('UC1 over REST', () => {
     const create = async (overrides?: object) =>
       (await rest('POST', '/courses', { body: courseInput(overrides) })).body;

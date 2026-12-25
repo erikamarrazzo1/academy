@@ -1,5 +1,5 @@
 import type { FastifyReply } from 'fastify';
-import { type HttpServer, requireUserId } from '../../shared/server.ts';
+import { bearerAuth, type HttpServer, requireUserId } from '../../shared/server.ts';
 import { toCertificateResponse, toCertificationResponse } from './graphql.ts';
 import { certificateParamsSchema, certificationParamsSchema, examSchema } from './schemas.ts';
 import type { CertificationError, CertificationService } from './types.ts';
@@ -15,32 +15,65 @@ const statusByError: Record<CertificationError['type'], number> = {
 
 export function createCertificationRoutes(service: CertificationService) {
   return async (server: HttpServer): Promise<void> => {
-    server.get('/certifications/:courseId/:courseVersion', async (request, reply) => {
-      const learnerId = requireUserId(request);
-      const params = certificationParamsSchema.parse(request.params);
-      const result = await service.getCertification({ learnerId, ...params });
-      return result.ok
-        ? reply.send(toCertificationResponse(result.value))
-        : sendError(reply, result.error);
-    });
+    server.get(
+      '/certifications/:courseId/:courseVersion',
+      {
+        schema: {
+          tags: ['certification'],
+          summary: 'Get exam attempts and certificate',
+          security: bearerAuth,
+          params: certificationParamsSchema,
+        },
+      },
+      async (request, reply) => {
+        const learnerId = requireUserId(request);
+        const params = request.params;
+        const result = await service.getCertification({ learnerId, ...params });
+        return result.ok
+          ? reply.send(toCertificationResponse(result.value))
+          : sendError(reply, result.error);
+      },
+    );
 
-    server.post('/certifications/:courseId/:courseVersion/attempts', async (request, reply) => {
-      const learnerId = requireUserId(request);
-      const params = certificationParamsSchema.parse(request.params);
-      const { score } = examSchema.parse(request.body);
-      const result = await service.takeExam({ learnerId, ...params }, score);
-      return result.ok
-        ? reply.code(201).send(toCertificationResponse(result.value))
-        : sendError(reply, result.error);
-    });
+    server.post(
+      '/certifications/:courseId/:courseVersion/attempts',
+      {
+        schema: {
+          tags: ['certification'],
+          summary: 'Take the exam',
+          security: bearerAuth,
+          params: certificationParamsSchema,
+          body: examSchema,
+        },
+      },
+      async (request, reply) => {
+        const learnerId = requireUserId(request);
+        const params = request.params;
+        const { score } = request.body;
+        const result = await service.takeExam({ learnerId, ...params }, score);
+        return result.ok
+          ? reply.code(201).send(toCertificationResponse(result.value))
+          : sendError(reply, result.error);
+      },
+    );
 
-    server.get('/certificates/:verificationCode', async (request, reply) => {
-      const { verificationCode } = certificateParamsSchema.parse(request.params);
-      const result = await service.verifyCertificate(verificationCode);
-      return result.ok
-        ? reply.send(toCertificateResponse(result.value))
-        : sendError(reply, result.error);
-    });
+    server.get(
+      '/certificates/:verificationCode',
+      {
+        schema: {
+          tags: ['certification'],
+          summary: 'Verify a certificate',
+          params: certificateParamsSchema,
+        },
+      },
+      async (request, reply) => {
+        const { verificationCode } = request.params;
+        const result = await service.verifyCertificate(verificationCode);
+        return result.ok
+          ? reply.send(toCertificateResponse(result.value))
+          : sendError(reply, result.error);
+      },
+    );
   };
 }
 
